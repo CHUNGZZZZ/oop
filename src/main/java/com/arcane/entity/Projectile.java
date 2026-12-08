@@ -2,6 +2,7 @@ package com.arcane.entity;
 
 import com.arcane.core.World;
 import com.arcane.entity.enemy.Enemy;
+import com.arcane.fx.FxSpriteBank;
 import com.arcane.fx.GlowCache;
 import com.arcane.fx.Palette;
 
@@ -22,6 +23,7 @@ public final class Projectile extends Entity {
     private final Color beamColor;
     private final Color[] trailColors;
     private float life;
+    private float anim;
     private int pierce;
     private final List<Enemy> alreadyHit = new ArrayList<>(4);
 
@@ -53,6 +55,7 @@ public final class Projectile extends Entity {
 
     @Override
     public void update(float dt, World world) {
+        anim += dt;
         pos.x += vx * dt;
         pos.y += vy * dt;
         life -= dt;
@@ -110,6 +113,14 @@ public final class Projectile extends Entity {
             g.fillOval(Math.round(pos.x - dx * t) - r, Math.round(pos.y - dy * t) - r, r * 2, r * 2);
         }
         GlowCache.draw(g, pos.x, pos.y, beamColor, appliesBurn ? 26 : 22, 0.9f);
+        FxSpriteBank.Sheet sheet = beamColor.equals(Palette.ARCANE_VIOLET)
+                ? FxSpriteBank.Sheet.VOID_RAY
+                : FxSpriteBank.Sheet.MAGIC_BOLT;
+        var sprite = FxSpriteBank.frame(sheet, anim);
+        if (sprite != null) {
+            FxSpriteBank.drawRotated(g, sprite, pos.x, pos.y, Math.atan2(dy, dx));
+            return;
+        }
         AffineTransform old = g.getTransform();
         g.translate(pos.x, pos.y);
         g.rotate(Math.atan2(dy, dx));

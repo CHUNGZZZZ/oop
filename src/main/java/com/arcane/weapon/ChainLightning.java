@@ -7,6 +7,7 @@ import com.arcane.core.World;
 import com.arcane.entity.Player;
 import com.arcane.entity.enemy.Enemy;
 import com.arcane.entity.status.StunEffect;
+import com.arcane.fx.FxSpriteBank;
 import com.arcane.fx.Palette;
 import com.arcane.system.I18n;
 
@@ -139,6 +140,11 @@ public final class ChainLightning extends Weapon {
             g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, alpha));
             for (int p = 0; p + 1 < arc.points.size(); p++) {
                 drawJaggedSegment(g, arc.points.get(p), arc.points.get(p + 1), p, arc.storm);
+                var boltSprite = FxSpriteBank.frameByIndex(FxSpriteBank.Sheet.LIGHTNING, p);
+                if (boltSprite != null) {
+                    Vector2 target = arc.points.get(p + 1);
+                    g.drawImage(boltSprite, Math.round(target.x) - 16, Math.round(target.y) - 48, null);
+                }
             }
         }
         g.setComposite(oldComp);

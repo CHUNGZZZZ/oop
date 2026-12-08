@@ -5,10 +5,13 @@ import com.arcane.core.Vector2;
 import com.arcane.core.World;
 import com.arcane.entity.enemy.Enemy;
 import com.arcane.entity.status.BurnEffect;
+import com.arcane.fx.FxSpriteBank;
 import com.arcane.fx.Palette;
 
+import java.awt.AlphaComposite;
 import java.awt.BasicStroke;
 import java.awt.Color;
+import java.awt.Composite;
 import java.awt.Graphics2D;
 import java.awt.Stroke;
 import java.util.ArrayList;
@@ -28,6 +31,7 @@ public final class GroundZone extends Entity {
     private final float maxDuration;
     private float remaining;
     private float tickTimer;
+    private float anim;
     private final List<Enemy> hitBuffer = new ArrayList<>(16);
 
     public GroundZone(Kind kind, float x, float y, float radius, int damage, float duration) {
@@ -41,6 +45,7 @@ public final class GroundZone extends Entity {
 
     @Override
     public void update(float dt, World world) {
+        anim += dt;
         remaining -= dt;
         if (kind == Kind.LAVA_POOL) {
             tickTimer -= dt;
@@ -83,6 +88,14 @@ public final class GroundZone extends Entity {
 
         if (kind == Kind.LAVA_POOL) {
             float fade = Math.max(0.25f, Math.min(1f, remaining / maxDuration));
+            var sprite = FxSpriteBank.frame(FxSpriteBank.Sheet.LAVA_POOL, anim);
+            if (sprite != null) {
+                Composite old = g.getComposite();
+                g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.85f * fade));
+                g.drawImage(sprite, cx - r, cy - r, r * 2, r * 2, null);
+                g.setComposite(old);
+                return;
+            }
             int alphaFill = Math.round(65 * fade);
             int alphaEdge = Math.round(170 * fade);
             g.setColor(new Color(255, 95, 25, alphaFill));

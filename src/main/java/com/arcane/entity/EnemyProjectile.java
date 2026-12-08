@@ -1,6 +1,7 @@
 package com.arcane.entity;
 
 import com.arcane.core.World;
+import com.arcane.fx.FxSpriteBank;
 import com.arcane.fx.GlowCache;
 import com.arcane.fx.Palette;
 
@@ -43,6 +44,11 @@ public final class EnemyProjectile extends Entity {
     public void render(Graphics2D g) {
         float pulse = 1f + 0.15f * (float) Math.sin(anim * 20);
         GlowCache.draw(g, pos.x, pos.y, Palette.EMBER, (int) (24 * pulse), 0.85f);
+        var sprite = FxSpriteBank.frame(FxSpriteBank.Sheet.ENEMY_EMBER, anim);
+        if (sprite != null) {
+            g.drawImage(sprite, Math.round(pos.x) - 8, Math.round(pos.y) - 8, null);
+            return;
+        }
         float r = radius * pulse;
         g.setColor(new Color(0xff7a2a));
         g.fill(new Ellipse2D.Float(pos.x - r, pos.y - r, r * 2, r * 2));

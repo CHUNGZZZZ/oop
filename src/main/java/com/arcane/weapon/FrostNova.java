@@ -6,6 +6,7 @@ import com.arcane.core.World;
 import com.arcane.entity.Player;
 import com.arcane.entity.enemy.Enemy;
 import com.arcane.entity.status.FreezeEffect;
+import com.arcane.fx.FxSpriteBank;
 import com.arcane.fx.Palette;
 import com.arcane.system.I18n;
 
@@ -116,6 +117,11 @@ public final class FrostNova extends Weapon {
         float alpha = Math.max(0f, 1f - progress);
         Composite old = g.getComposite();
         g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, alpha));
+        var novaSprite = FxSpriteBank.frameByIndex(FxSpriteBank.Sheet.FROST_NOVA, Math.min(3, (int) (progress * 4f)));
+        if (novaSprite != null) {
+            int size = Math.max(48, Math.round(r * 1.45f));
+            g.drawImage(novaSprite, Math.round(owner.x()) - size / 2, Math.round(owner.y()) - size / 2, size, size, null);
+        }
         g.setColor(evolved ? Color.WHITE : Palette.ARCANE_CYAN);
         g.setStroke(WAVE_STROKE);
         g.drawOval(Math.round(owner.x()) - r, Math.round(owner.y()) - r, r * 2, r * 2);

@@ -6,9 +6,12 @@ import com.arcane.core.World;
 import com.arcane.entity.GroundZone;
 import com.arcane.entity.Player;
 import com.arcane.entity.enemy.Enemy;
+import com.arcane.fx.FxSpriteBank;
 import com.arcane.fx.Palette;
 import com.arcane.system.I18n;
 
+import java.awt.AlphaComposite;
+import java.awt.Composite;
 import java.awt.Graphics2D;
 import java.util.ArrayList;
 import java.util.List;
@@ -26,7 +29,19 @@ public final class InfernoMeteor extends Weapon {
     private final float zoneDuration;
     private final float range;
     private final float retryDelay;
+    private static final class MeteorStrike {
+        final float x;
+        final float y;
+        float timer = 0.36f;
+
+        MeteorStrike(float x, float y) {
+            this.x = x;
+            this.y = y;
+        }
+    }
+
     private final List<Enemy> blastTargets = new ArrayList<>(16);
+    private final List<MeteorStrike> strikesFx = new ArrayList<>(8);
 
     public InfernoMeteor(GameConfig cfg) {
         super(cfg, "inferno_meteor", "Inferno Meteor",
@@ -43,6 +58,13 @@ public final class InfernoMeteor extends Weapon {
 
     @Override
     public void update(float dt, Player owner, World world) {
+        for (int i = strikesFx.size() - 1; i >= 0; i--) {
+            MeteorStrike ms = strikesFx.get(i);
+            ms.timer -= dt;
+            if (ms.timer <= 0f) {
+                strikesFx.remove(i);
+            }
+        }
         cooldownTimer -= dt;
         if (cooldownTimer > 0f) {
             return;
@@ -73,6 +95,7 @@ public final class InfernoMeteor extends Weapon {
             world.addGroundZone(new GroundZone(
                     GroundZone.Kind.LAVA_POOL, sx, sy, radius * 0.85f,
                     Math.max(1, poolDmg / 2), zoneDuration));
+            strikesFx.add(new MeteorStrike(sx, sy));
         }
 
         world.playSound(SoundEffect.EXPLOSION);
@@ -82,7 +105,21 @@ public final class InfernoMeteor extends Weapon {
 
     @Override
     public void render(Graphics2D g, Player owner) {
-        // Blast rings & lava pools render via ParticleSystem and GroundZone.
+        if (strikesFx.isEmpty()) {
+            return;
+        }
+        Composite old = g.getComposite();
+        for (int i = 0; i < strikesFx.size(); i++) {
+            MeteorStrike ms = strikesFx.get(i);
+            float progress = 1f - Math.max(0f, ms.timer / 0.36f);
+            var img = FxSpriteBank.frameByIndex(FxSpriteBank.Sheet.METEOR, Math.min(3, (int) (progress * 4f)));
+            if (img != null) {
+                float dropY = ms.y - (1f - progress) * 75f;
+                g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, Math.max(0.2f, 1f - progress * 0.6f)));
+                g.drawImage(img, Math.round(ms.x) - 32, Math.round(dropY) - 32, null);
+            }
+        }
+        g.setComposite(old);
     }
 
     @Override

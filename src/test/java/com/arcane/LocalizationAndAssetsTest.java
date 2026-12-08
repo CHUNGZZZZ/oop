@@ -8,6 +8,7 @@ import com.arcane.entity.CharacterClass;
 import com.arcane.entity.enemy.EnemyType;
 import com.arcane.fx.CharacterSpriteBank;
 import com.arcane.fx.EnemySpriteBank;
+import com.arcane.fx.FxSpriteBank;
 import com.arcane.system.DifficultyMode;
 import com.arcane.system.I18n;
 import com.arcane.system.Language;
@@ -59,6 +60,13 @@ class LocalizationAndAssetsTest {
             assertNotNull(EnemySpriteBank.frame(type, 0.2f, true));
         }
         assertNotNull(EnemySpriteBank.eliteCrown());
+
+        for (FxSpriteBank.Sheet sheet : FxSpriteBank.Sheet.values()) {
+            assertTrue(FxSpriteBank.has(sheet), "Missing FX spritesheet " + sheet);
+            for (int f = 0; f < FxSpriteBank.FRAME_COUNT; f++) {
+                assertNotNull(FxSpriteBank.frameByIndex(sheet, f));
+            }
+        }
     }
 
     @Test

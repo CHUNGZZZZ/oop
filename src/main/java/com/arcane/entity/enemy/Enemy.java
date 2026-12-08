@@ -6,6 +6,7 @@ import com.arcane.entity.Entity;
 import com.arcane.entity.status.SlowEffect;
 import com.arcane.entity.status.StatusEffect;
 import com.arcane.fx.EnemySpriteBank;
+import com.arcane.fx.FxSpriteBank;
 import com.arcane.fx.Palette;
 import com.arcane.fx.SpriteCache;
 
@@ -343,14 +344,20 @@ public abstract class Enemy extends Entity implements Damageable {
                     g.fillOval(sx - 2, sy - 2, 5, 5);
                 }
             } else if ("freeze".equals(id)) {
-                int r = Math.round(radius * 0.9f);
-                int cx = Math.round(pos.x);
-                int cy = Math.round(pos.y);
-                g.setColor(new Color(140, 240, 255, 85));
-                g.fillPolygon(
-                        new int[]{cx, cx + r, cx, cx - r},
-                        new int[]{cy - r, cy, cy + r, cy},
-                        4);
+                var crystal = FxSpriteBank.frame(FxSpriteBank.Sheet.ICE_CRYSTAL, anim);
+                if (crystal != null) {
+                    int cSize = Math.max(28, Math.round(radius * 2.1f));
+                    g.drawImage(crystal, Math.round(pos.x) - cSize / 2, Math.round(pos.y) - cSize / 2, cSize, cSize, null);
+                } else {
+                    int r = Math.round(radius * 0.9f);
+                    int cx = Math.round(pos.x);
+                    int cy = Math.round(pos.y);
+                    g.setColor(new Color(140, 240, 255, 85));
+                    g.fillPolygon(
+                            new int[]{cx, cx + r, cx, cx - r},
+                            new int[]{cy - r, cy, cy + r, cy},
+                            4);
+                }
             }
         }
     }

@@ -3,6 +3,7 @@ package com.arcane.entity;
 import com.arcane.core.World;
 import com.arcane.entity.enemy.Enemy;
 import com.arcane.entity.status.BurnEffect;
+import com.arcane.fx.FxSpriteBank;
 import com.arcane.fx.GlowCache;
 import com.arcane.fx.Palette;
 
@@ -32,6 +33,7 @@ public final class ChakramProjectile extends Entity {
     private float traveled;
     private boolean returning;
     private float spin;
+    private float anim;
     private final Set<Enemy> hitThisPass = new HashSet<>();
 
     public ChakramProjectile(float x, float y, float dirX, float dirY, float radius,
@@ -48,6 +50,7 @@ public final class ChakramProjectile extends Entity {
 
     @Override
     public void update(float dt, World world) {
+        anim += dt;
         spin += (evolved ? 18f : 13f) * dt;
         if (!returning) {
             float step = speed * dt;
@@ -96,6 +99,15 @@ public final class ChakramProjectile extends Entity {
     public void render(Graphics2D g) {
         Color c = evolved ? Palette.HP_RED : Palette.GOLD;
         GlowCache.draw(g, pos.x, pos.y, c, Math.round(radius * 1.9f), 0.7f);
+
+        FxSpriteBank.Sheet sheet = evolved
+                ? FxSpriteBank.Sheet.BLOOD_GLAIVE
+                : FxSpriteBank.Sheet.CHAKRAM;
+        var sprite = FxSpriteBank.frame(sheet, anim);
+        if (sprite != null) {
+            FxSpriteBank.drawRotated(g, sprite, pos.x, pos.y, spin);
+            return;
+        }
 
         AffineTransform old = g.getTransform();
         g.translate(pos.x, pos.y);

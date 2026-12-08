@@ -6,6 +6,7 @@ import com.arcane.entity.CollisionMath;
 import com.arcane.entity.Player;
 import com.arcane.entity.enemy.Enemy;
 import com.arcane.entity.status.SlowEffect;
+import com.arcane.fx.FxSpriteBank;
 import com.arcane.fx.GlowCache;
 import com.arcane.fx.Palette;
 import com.arcane.system.I18n;
@@ -126,6 +127,15 @@ public final class OrbitBlades extends Weapon {
             float by = owner.y() + (float) Math.sin(a) * orbitR;
 
             GlowCache.draw(g, bx, by, evolved ? Palette.ARCANE_VIOLET : Palette.ARCANE_CYAN, 24, 0.75f);
+
+            FxSpriteBank.Sheet sheet = evolved
+                    ? FxSpriteBank.Sheet.TEMPEST_RING
+                    : FxSpriteBank.Sheet.ORBIT_BLADE;
+            var sprite = FxSpriteBank.frame(sheet, (float) angle * 0.25f);
+            if (sprite != null) {
+                FxSpriteBank.drawRotated(g, sprite, bx, by, a + Math.PI / 2.0);
+                continue;
+            }
 
             AffineTransform old = g.getTransform();
             g.translate(bx, by);
