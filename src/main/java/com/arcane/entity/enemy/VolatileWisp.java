@@ -43,7 +43,7 @@ public final class VolatileWisp extends Enemy {
 
     @Override
     protected void behave(float dt, World world) {
-        Player p = world.player();
+        Player p = world.nearestLivingPlayer(pos.x, pos.y);
         float d = Vector2.dist(pos.x, pos.y, p.x(), p.y());
 
         if (!priming) {
@@ -74,9 +74,12 @@ public final class VolatileWisp extends Enemy {
         world.playSound(SoundEffect.EXPLOSION);
         world.particles().ring(pos.x, pos.y, Palette.EMBER, 18, 210f, 5f, 0.35f);
 
-        Player p = world.player();
-        if (Vector2.dist(pos.x, pos.y, p.x(), p.y()) <= explodeRadius + p.radius()) {
-            world.damagePlayer(playerExplosionDamage);
+        var players = world.players();
+        for (int i = 0; i < players.size(); i++) {
+            Player p = players.get(i);
+            if (!p.isDead() && Vector2.dist(pos.x, pos.y, p.x(), p.y()) <= explodeRadius + p.radius()) {
+                world.damagePlayer(p, playerExplosionDamage);
+            }
         }
 
         List<Enemy> nearby = new ArrayList<>();

@@ -30,6 +30,8 @@ public final class SoundManager {
 
     private final boolean enabled;
     private volatile boolean muted;
+    private volatile int sfxVolume = 100;
+    private volatile int bgmVolume = 75;
     private volatile BgmTrack activeBgm = BgmTrack.NONE;
 
     private final BlockingQueue<SoundEffect> sfxQueue;
@@ -101,6 +103,51 @@ public final class SoundManager {
         return muted;
     }
 
+    /** Sets SFX volume percentage (0..100) and updates preloaded SFX clips immediately. */
+    public void setSfxVolume(int pct) {
+        this.sfxVolume = Math.max(0, Math.min(100, pct));
+        float gainDb = volumeToGainDb(this.sfxVolume, -3.5f);
+        for (Clip[] pool : wavClips.values()) {
+            for (Clip c : pool) {
+                applyGain(c, gainDb);
+            }
+        }
+    }
+
+    /** Sets BGM volume percentage (0..100) and updates looping BGM clips immediately. */
+    public void setBgmVolume(int pct) {
+        this.bgmVolume = Math.max(0, Math.min(100, pct));
+        float gainDb = volumeToGainDb(this.bgmVolume, -10.0f);
+        applyGain(bgmBattleClip, gainDb);
+        applyGain(bgmBossClip, gainDb);
+        if (enabled) {
+            syncBgmPlayback();
+        }
+    }
+
+    public int sfxVolume() {
+        return sfxVolume;
+    }
+
+    public int bgmVolume() {
+        return bgmVolume;
+    }
+
+    private static float volumeToGainDb(int pct, float baseDb) {
+        if (pct <= 0) {
+            return -80f;
+        }
+        return baseDb + (float) (20.0 * Math.log10(pct / 100.0));
+    }
+
+    private static void applyGain(Clip clip, float gainDb) {
+        if (clip != null && clip.isControlSupported(FloatControl.Type.MASTER_GAIN)) {
+            FloatControl gain = (FloatControl) clip.getControl(FloatControl.Type.MASTER_GAIN);
+            float clamped = Math.max(gain.getMinimum(), Math.min(gain.getMaximum(), gainDb));
+            gain.setValue(clamped);
+        }
+    }
+
     /** Switches background music mode (no-op if unchanged or disabled). */
     public void setBgm(BgmTrack track) {
         if (!enabled || track == null || track == activeBgm) {
@@ -112,7 +159,7 @@ public final class SoundManager {
 
     /** Plays {@code effect} if enabled, unmuted, and past its per-cue cooldown. */
     public void play(SoundEffect effect) {
-        if (!enabled || muted || sfxQueue == null || effect == null) {
+        if (!enabled || muted || sfxVolume <= 0 || sfxQueue == null || effect == null) {
             return;
         }
         long now = System.nanoTime();
@@ -126,7 +173,7 @@ public final class SoundManager {
     }
 
     private synchronized void syncBgmPlayback() {
-        if (muted || activeBgm == BgmTrack.NONE) {
+        if (muted || bgmVolume <= 0 || activeBgm == BgmTrack.NONE) {
             stopClip(bgmBattleClip);
             stopClip(bgmBossClip);
             return;

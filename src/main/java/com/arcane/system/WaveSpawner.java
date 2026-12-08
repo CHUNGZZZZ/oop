@@ -9,10 +9,12 @@ import com.arcane.entity.GroundZone;
 import com.arcane.entity.Player;
 import com.arcane.entity.enemy.BossGolem;
 import com.arcane.entity.enemy.CrimsonLich;
+import com.arcane.entity.enemy.EliteAffix;
 import com.arcane.entity.enemy.Enemy;
 import com.arcane.entity.enemy.EnemyFactory;
 import com.arcane.entity.enemy.EnemyType;
 import com.arcane.fx.Palette;
+import com.arcane.fx.PixelUi;
 
 /**
  * Wave Director governing escalating monster spawns, 6 unlockable enemy
@@ -27,6 +29,9 @@ public final class WaveSpawner {
     private final float rateEnd;
     private final float hpGrowthPerMin;
     private final float hpGrowthQuad;
+    private final float speedGrowthPerMin;
+    private final float speedGrowthCap;
+    private final float damageGrowthPerMin;
     private final float batTime;
     private final float chargerTime;
     private final float wispTime;
@@ -61,6 +66,10 @@ public final class WaveSpawner {
     private boolean lichSpawned;
     private boolean bossSpawned;
     private float nextEndlessBossTime;
+    private int bossRushWave;
+    private float bossRushIntermission = 1.2f;
+    private boolean bossRushComplete;
+    private boolean bossRushWaveActive;
 
     public WaveSpawner(GameConfig cfg, EnemyFactory factory) {
         this(cfg, factory, DifficultyMode.STANDARD);
@@ -74,6 +83,9 @@ public final class WaveSpawner {
         this.rateEnd = cfg.f("spawner.rate_end");
         this.hpGrowthPerMin = cfg.f("spawner.hp_growth_per_min");
         this.hpGrowthQuad = cfg.f("spawner.hp_growth_quad");
+        this.speedGrowthPerMin = cfg.f("spawner.speed_growth_per_min");
+        this.speedGrowthCap = cfg.f("spawner.speed_growth_cap");
+        this.damageGrowthPerMin = cfg.f("spawner.damage_growth_per_min");
         this.batTime = cfg.f("spawner.bat_time");
         this.chargerTime = cfg.f("spawner.charger_time");
         this.wispTime = cfg.f("spawner.wisp_time");
@@ -119,6 +131,19 @@ public final class WaveSpawner {
     public float hpMultiplier(float elapsedSec) {
         float min = Math.max(0f, elapsedSec / 60f);
         return (1f + hpGrowthPerMin * min + hpGrowthQuad * min * min) * difficulty.hpMultiplier();
+    }
+
+    /** Progressive monster speed scaling over time (capped so late game stays fair). */
+    public float speedMultiplier(float elapsedSec) {
+        float min = Math.max(0f, elapsedSec / 60f);
+        float bonus = Math.min(speedGrowthCap, min * speedGrowthPerMin);
+        return (1f + bonus) * difficulty.speedMultiplier();
+    }
+
+    /** Progressive monster contact/projectile damage scaling over time. */
+    public float damageMultiplier(float elapsedSec) {
+        float min = Math.max(0f, elapsedSec / 60f);
+        return (1f + min * damageGrowthPerMin) * difficulty.damageMultiplier();
     }
 
     /** Chooses an unlocked regular enemy archetype using configured weights. */
@@ -168,11 +193,15 @@ public final class WaveSpawner {
         return allowSentinel ? EnemyType.IRON_SENTINEL : EnemyType.SLIME;
     }
 
-    /** Advances spawn timers, director events, Mid-Boss, and Boss Golem spawns. */
+    /** Advances spawn timers, director events, Boss Rush gauntlet, Mid-Boss, and Boss Golem spawns. */
     public void update(float dt, float elapsedSec, World world) {
+        if (difficulty.isBossRush()) {
+            updateBossRush(dt, elapsedSec, world);
+            return;
+        }
         float hpScale = hpMultiplier(elapsedSec);
-        float spdScale = difficulty.speedMultiplier();
-        float dmgScale = difficulty.damageMultiplier();
+        float spdScale = speedMultiplier(elapsedSec);
+        float dmgScale = damageMultiplier(elapsedSec);
 
         // 1. Mid-Boss Crimson Lich at 90s
         if (!lichSpawned && elapsedSec >= lichSpawnTime) {
@@ -243,12 +272,101 @@ public final class WaveSpawner {
         }
     }
 
+    private void updateBossRush(float dt, float elapsedSec, World world) {
+        if (bossRushComplete) {
+            return;
+        }
+        if (bossRushWaveActive) {
+            boolean anyBossAlive = false;
+            var enemies = world.enemies();
+            for (int i = 0; i < enemies.size(); i++) {
+                Enemy e = enemies.get(i);
+                if (e.isAlive() && (e.isBoss() || e.isMiniBoss())) {
+                    anyBossAlive = true;
+                    break;
+                }
+            }
+            if (!anyBossAlive) {
+                bossRushWaveActive = false;
+                if (bossRushWave >= 5) {
+                    bossRushComplete = true;
+                    return;
+                }
+                world.grantBossRushIntermission(bossRushWave);
+                bossRushIntermission = 3.5f;
+            }
+            return;
+        }
+
+        bossRushIntermission -= dt;
+        if (bossRushIntermission <= 0f) {
+            spawnBossRushWave(bossRushWave + 1, elapsedSec, world);
+        }
+    }
+
+    /** Spawns Boss Rush wave {@code waveNum} (1..5). */
+    public void spawnBossRushWave(int waveNum, float elapsedSec, World world) {
+        this.bossRushWave = waveNum;
+        this.bossRushWaveActive = true;
+        float hpScale = Math.max(1f, hpMultiplier(elapsedSec)) * (0.95f + waveNum * 0.22f);
+        float spdScale = speedMultiplier(elapsedSec);
+        float dmgScale = damageMultiplier(elapsedSec);
+
+        switch (waveNum) {
+            case 1 -> {
+                float[] p = pickSpawnPosition(world, 420f);
+                world.spawnMiniBoss((CrimsonLich) factory.create(EnemyType.CRIMSON_LICH, p[0], p[1], hpScale, spdScale, dmgScale));
+            }
+            case 2 -> {
+                float[] p = pickSpawnPosition(world, 440f);
+                world.spawnBoss((BossGolem) factory.create(EnemyType.BOSS_GOLEM, p[0], p[1], hpScale * 0.9f, spdScale, dmgScale));
+            }
+            case 3 -> {
+                for (int i = 0; i < 2; i++) {
+                    float[] p = pickSpawnPosition(world, 440f);
+                    CrimsonLich lich = (CrimsonLich) factory.create(EnemyType.CRIMSON_LICH, p[0], p[1], hpScale * 0.95f, spdScale, dmgScale);
+                    if (i == 0) {
+                        world.spawnMiniBoss(lich);
+                    } else {
+                        world.spawnEnemy(lich);
+                    }
+                }
+                spawnEliteChampion(world, elapsedSec);
+            }
+            case 4 -> {
+                float[] p1 = pickSpawnPosition(world, 440f);
+                float[] p2 = pickSpawnPosition(world, 420f);
+                world.spawnBoss((BossGolem) factory.create(EnemyType.BOSS_GOLEM, p1[0], p1[1], hpScale, spdScale, dmgScale));
+                world.spawnMiniBoss((CrimsonLich) factory.create(EnemyType.CRIMSON_LICH, p2[0], p2[1], hpScale * 0.9f, spdScale, dmgScale));
+            }
+            default -> {
+                float[] p = pickSpawnPosition(world, 460f);
+                world.spawnBoss((BossGolem) factory.create(EnemyType.BOSS_GOLEM, p[0], p[1], hpScale * 1.25f, spdScale * 1.1f, dmgScale * 1.15f));
+                for (int i = 0; i < 2; i++) {
+                    float[] ep = pickSpawnPosition(world, 380f);
+                    Enemy guard = factory.create(EnemyType.SHADOW_CHARGER, ep[0], ep[1], hpScale, spdScale, dmgScale);
+                    guard.makeElite(3.8f, 1.3f, EliteAffix.randomAffix(world.rng()));
+                    world.spawnEnemy(guard);
+                }
+            }
+        }
+        world.showBanner(I18n.tf("banner.boss_rush_wave", waveNum, 5), PixelUi.MYTHIC, 3.0f);
+    }
+
+    public int bossRushWave() {
+        return bossRushWave;
+    }
+
+    public boolean isBossRushComplete() {
+        return bossRushComplete;
+    }
+
     /** Spawns a 360-degree closing ring of monsters around the player. */
     public void triggerRingAmbush(World world, float elapsedSec) {
         Player p = world.player();
         float hpScale = hpMultiplier(elapsedSec);
-        float spdScale = difficulty.speedMultiplier();
-        float dmgScale = difficulty.damageMultiplier();
+        float spdScale = speedMultiplier(elapsedSec);
+        float dmgScale = damageMultiplier(elapsedSec);
         float size = world.arenaSize();
 
         for (int i = 0; i < ringCount && world.enemies().size() < maxEnemies; i++) {
@@ -264,15 +382,16 @@ public final class WaveSpawner {
 
     private void spawnEliteChampion(World world, float elapsedSec) {
         float hpScale = hpMultiplier(elapsedSec);
-        float spdScale = difficulty.speedMultiplier();
-        float dmgScale = difficulty.damageMultiplier();
+        float spdScale = speedMultiplier(elapsedSec);
+        float dmgScale = damageMultiplier(elapsedSec);
         float[] pos = pickSpawnPosition(world, 470f);
         EnemyType type = pickType(elapsedSec, world.rng());
         Enemy elite = factory.create(type, pos[0], pos[1], hpScale, spdScale, dmgScale);
-        elite.makeElite(4.5f, 1.35f);
+        EliteAffix affix = EliteAffix.randomAffix(world.rng());
+        elite.makeElite(4.5f, 1.35f, affix);
         world.spawnEnemy(elite);
         world.playSound(SoundEffect.WARNING);
-        world.showBanner(I18n.t("banner.elite"), Palette.GOLD, 2.4f);
+        world.showBanner(I18n.tf("banner.elite_affix", affix.displayName()), affix.accent(), 2.6f);
     }
 
     private void spawnMeteorHazards(World world) {

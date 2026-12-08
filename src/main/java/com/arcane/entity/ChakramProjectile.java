@@ -29,6 +29,7 @@ public final class ChakramProjectile extends Entity {
     private final int damage;
     private final float knockback;
     private final boolean evolved;
+    private final String sourceWeaponId;
 
     private float traveled;
     private boolean returning;
@@ -38,6 +39,12 @@ public final class ChakramProjectile extends Entity {
 
     public ChakramProjectile(float x, float y, float dirX, float dirY, float radius,
                              float speed, float maxDist, int damage, float knockback, boolean evolved) {
+        this(x, y, dirX, dirY, radius, speed, maxDist, damage, knockback, evolved, "runic_chakram");
+    }
+
+    public ChakramProjectile(float x, float y, float dirX, float dirY, float radius,
+                             float speed, float maxDist, int damage, float knockback,
+                             boolean evolved, String sourceWeaponId) {
         super(x, y, radius);
         this.dirX = dirX;
         this.dirY = dirY;
@@ -46,6 +53,7 @@ public final class ChakramProjectile extends Entity {
         this.damage = damage;
         this.knockback = knockback;
         this.evolved = evolved;
+        this.sourceWeaponId = sourceWeaponId != null ? sourceWeaponId : "runic_chakram";
     }
 
     @Override
@@ -62,7 +70,7 @@ public final class ChakramProjectile extends Entity {
                 hitThisPass.clear();
             }
         } else {
-            Player p = world.player();
+            Player p = world.nearestLivingPlayer(pos.x, pos.y);
             float dx = p.x() - pos.x;
             float dy = p.y() - pos.y;
             float d = (float) Math.hypot(dx, dy);
@@ -85,7 +93,7 @@ public final class ChakramProjectile extends Entity {
         hitThisPass.add(e);
         float kx = evolved ? (pos.x - e.x()) * 1.2f : dirX * knockback;
         float ky = evolved ? (pos.y - e.y()) * 1.2f : dirY * knockback;
-        world.hurtEnemy(e, damage, kx, ky, evolved);
+        world.hurtEnemy(e, damage, kx, ky, evolved, sourceWeaponId);
         if (evolved && e.isAlive()) {
             e.applyStatus(new BurnEffect(2.5f, 0.5f, Math.max(2, damage / 4)));
         }

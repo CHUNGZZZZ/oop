@@ -88,7 +88,7 @@ public final class BossGolem extends Enemy {
 
     @Override
     protected void behave(float dt, World world) {
-        Player p = world.player();
+        Player p = world.nearestLivingPlayer(pos.x, pos.y);
         int curPhase = phase();
         float cdScale = curPhase == 3 ? 0.65f : (curPhase == 2 ? 0.85f : 1.0f);
 
@@ -144,10 +144,12 @@ public final class BossGolem extends Enemy {
     private void executeSlam(World world, int curPhase, float cdScale) {
         action = Action.CHASE;
         cooldownTimer = slamCooldown * cdScale;
-        Player p = world.player();
-        float d = Vector2.dist(pos.x, pos.y, p.x(), p.y());
-        if (d <= slamRadius + p.radius()) {
-            world.damagePlayer(slamDamage);
+        var players = world.players();
+        for (int i = 0; i < players.size(); i++) {
+            Player p = players.get(i);
+            if (!p.isDead() && Vector2.dist(pos.x, pos.y, p.x(), p.y()) <= slamRadius + p.radius()) {
+                world.damagePlayer(p, slamDamage);
+            }
         }
         world.events().publish(new EventBus.BossSlamEvent(pos.x, pos.y, slamRadius));
 

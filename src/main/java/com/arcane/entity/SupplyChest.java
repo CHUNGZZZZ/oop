@@ -6,6 +6,7 @@ import com.arcane.fx.Palette;
 import com.arcane.fx.WorldSpriteBank;
 import com.arcane.system.EventBus;
 import com.arcane.system.I18n;
+import com.arcane.upgrade.FusionRecipe;
 import com.arcane.weapon.Weapon;
 
 import java.awt.BasicStroke;
@@ -37,16 +38,35 @@ public final class SupplyChest extends WorldPickup {
         }
         kill();
         Player p = world.player();
-        p.heal(healAmount);
+        for (int i = 0; i < world.players().size(); i++) {
+            Player pl = world.players().get(i);
+            if (!pl.isDead()) {
+                pl.heal(healAmount);
+            }
+        }
         world.addRunGold(goldReward);
 
         String rewardText = I18n.tf("chest.reward", goldReward, healAmount);
-        for (Weapon w : p.weapons()) {
-            if (w.isMaxLevel() && !w.isEvolved() && p.hasPassive(w.requiredPassiveId())) {
-                w.evolve();
-                world.events().publish(new EventBus.WeaponEvolvedEvent(w.evolvedName()));
-                rewardText = I18n.tf("banner.evolved", w.evolvedName());
-                break;
+        boolean upgraded = false;
+        for (FusionRecipe recipe : FusionRecipe.values()) {
+            if (recipe.canFuse(p)) {
+                Weapon fused = recipe.applyFusion(p, world.config());
+                if (fused != null) {
+                    world.events().publish(new EventBus.WeaponEvolvedEvent(fused.name()));
+                    rewardText = I18n.tf("banner.fused", fused.name());
+                    upgraded = true;
+                    break;
+                }
+            }
+        }
+        if (!upgraded) {
+            for (Weapon w : p.weapons()) {
+                if (w.isMaxLevel() && !w.isEvolved() && p.hasPassive(w.requiredPassiveId())) {
+                    w.evolve();
+                    world.events().publish(new EventBus.WeaponEvolvedEvent(w.evolvedName()));
+                    rewardText = I18n.tf("banner.evolved", w.evolvedName());
+                    break;
+                }
             }
         }
         world.events().publish(new EventBus.ChestOpenedEvent(pos.x, pos.y, rewardText));

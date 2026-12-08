@@ -29,7 +29,10 @@ public final class XpGem extends Entity {
     @Override
     public void update(float dt, World world) {
         anim += dt;
-        Player p = world.player();
+        Player p = world.nearestLivingPlayer(pos.x, pos.y);
+        if (p == null) {
+            return;
+        }
         float d = Vector2.dist(pos.x, pos.y, p.x(), p.y());
         if (!pulled && d < p.magnet()) {
             pulled = true;

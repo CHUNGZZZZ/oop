@@ -84,7 +84,7 @@ public final class FrostNova extends Weapon {
             float d = (float) Math.hypot(dx, dy);
             float kx = d > 0.001f ? (dx / d) * knockback : 0f;
             float ky = d > 0.001f ? (dy / d) * knockback : 0f;
-            world.hurtEnemy(e, dmg, kx, ky, evolved);
+            world.hurtEnemy(e, dmg, kx, ky, evolved, id);
             if (e.isAlive()) {
                 e.applyStatus(new FreezeEffect(fDur));
             }

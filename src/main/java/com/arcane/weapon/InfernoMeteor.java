@@ -89,7 +89,7 @@ public final class InfernoMeteor extends Weapon {
             for (int j = 0; j < blastTargets.size(); j++) {
                 Enemy e = blastTargets.get(j);
                 if (e.isAlive()) {
-                    world.hurtEnemy(e, dmg, 0f, 0f, true);
+                    world.hurtEnemy(e, dmg, 0f, 0f, true, id);
                 }
             }
             world.addGroundZone(new GroundZone(

@@ -8,26 +8,34 @@ import com.arcane.core.InputHandler;
 import com.arcane.core.World;
 import com.arcane.entity.CharacterClass;
 import com.arcane.entity.CursedAltar;
+import com.arcane.entity.FusionCore;
 import com.arcane.entity.GroundZone;
 import com.arcane.entity.MagnetOrb;
 import com.arcane.entity.Player;
 import com.arcane.entity.SupplyChest;
 import com.arcane.entity.enemy.BossGolem;
 import com.arcane.entity.enemy.CrimsonLich;
+import com.arcane.entity.enemy.EliteAffix;
 import com.arcane.entity.enemy.Enemy;
 import com.arcane.entity.enemy.EnemyType;
 import com.arcane.entity.status.BurnEffect;
 import com.arcane.entity.status.SlowEffect;
 import com.arcane.fx.ArenaTheme;
 import com.arcane.fx.Palette;
+import com.arcane.render.SwingGraphicsRenderer;
 import com.arcane.state.PlayingState;
+import com.arcane.system.Achievement;
 import com.arcane.system.DifficultyMode;
+import com.arcane.system.GameSettings;
 import com.arcane.system.MetaProgression;
 import com.arcane.system.SaveManager;
 import com.arcane.system.ScoreManager;
+import com.arcane.weapon.AstralOblivion;
 import com.arcane.weapon.ChainLightning;
 import com.arcane.weapon.FrostNova;
+import com.arcane.weapon.GlacialMaelstrom;
 import com.arcane.weapon.InfernoMeteor;
+import com.arcane.weapon.MagicBolt;
 import com.arcane.weapon.OrbitBlades;
 import com.arcane.weapon.RunicChakram;
 
@@ -60,8 +68,9 @@ public final class Main {
         MetaProgression meta = new MetaProgression();
         SaveManager saves = new SaveManager();
         SoundManager sound = SoundManager.createEnabled();
+        GameSettings settings = new GameSettings();
         InputHandler input = new InputHandler();
-        Game game = new Game(cfg, scores, meta, saves, sound, input);
+        Game game = new Game(cfg, scores, meta, saves, sound, settings, input, new SwingGraphicsRenderer());
         SwingUtilities.invokeLater(() -> new GameLoop(game).start());
     }
 
@@ -75,29 +84,54 @@ public final class Main {
             ScoreManager scores = new ScoreManager(tempScores);
             scores.recordRun(185.0f, 142, 7, false);
             MetaProgression meta = new MetaProgression(tempMeta);
-            meta.addGold(160);
+            meta.addGold(320);
             meta.buyUpgrade(MetaProgression.MetaStat.VITALITY, cfg);
             meta.buyUpgrade(MetaProgression.MetaStat.MASTERY, cfg);
+            meta.buyUpgrade(MetaProgression.MetaStat.REVIVAL, cfg);
+            meta.buyUpgrade(MetaProgression.MetaStat.ARMOR, cfg);
+            meta.unlockAchievement(Achievement.FIRST_BLOOD);
+            meta.unlockAchievement(Achievement.LICH_SLAYER);
+            meta.unlockAchievement(Achievement.LEGEND_FORGER);
+            for (int k = 0; k < 48; k++) meta.recordEnemyKill(EnemyType.SLIME);
+            for (int k = 0; k < 32; k++) meta.recordEnemyKill(EnemyType.BAT);
+            for (int k = 0; k < 14; k++) meta.recordEnemyKill(EnemyType.SHADOW_CHARGER);
+            for (int k = 0; k < 9; k++) meta.recordEnemyKill(EnemyType.SKULL_MAGE);
+            meta.recordEnemyKill(EnemyType.CRIMSON_LICH);
+            meta.recordEnemyKill(EnemyType.BOSS_GOLEM);
             SaveManager saves = new SaveManager(tempSave);
 
             InputHandler input = new InputHandler();
-            Game game = new Game(cfg, scores, meta, saves, SoundManager.disabled(), input);
+            Game game = new Game(cfg, scores, meta, saves, SoundManager.disabled(),
+                    GameSettings.inMemory(), input, new SwingGraphicsRenderer());
 
             // Seed a dummy snapshot temporarily so Menu shows Continue Run button too
             PlayingState dummy = game.startNewRun(1L);
             saves.save(dummy.world().createSnapshot());
             game.showMenu();
 
-            // 1. Menu screen (with 3 Classes + Theme + Continue + Shop)
+            // 1. Menu screen (v3.0 Pixel-Art UI with 4 Classes, Skin, Co-op, Bestiary, Achievements, Settings)
             for (int i = 0; i < 40; i++) {
                 game.update(1f / 60f);
             }
             saveShot(game, outDir.resolve("menu.png"));
 
-            // 2. Shop screen
+            // 2. Shop screen (6 Permanent Blessings + 2 Arenas + Shadow Reaper)
             game.showShop();
             game.update(1f / 60f);
             saveShot(game, outDir.resolve("shop.png"));
+
+            // 2b. New v3.0 Screens: Settings, Bestiary, Achievements
+            game.showSettings(null);
+            game.update(1f / 60f);
+            saveShot(game, outDir.resolve("settings.png"));
+
+            game.showBestiary();
+            for (int i = 0; i < 10; i++) game.update(1f / 60f);
+            saveShot(game, outDir.resolve("bestiary.png"));
+
+            game.showAchievements();
+            game.update(1f / 60f);
+            saveShot(game, outDir.resolve("achievements.png"));
 
             // 3. Playing screen (Arcanist in Obsidian Sanctum with Dash afterimages)
             PlayingState play = game.startNewRun(2026L, CharacterClass.ARCANIST, ArenaTheme.OBSIDIAN_SANCTUM);
@@ -132,7 +166,12 @@ public final class Main {
             saveShot(game, outDir.resolve("paused.png"));
             game.resume(play);
 
-            // 5. LevelUp screen (3 distinct cards)
+            // 5. LevelUp screen (featuring Mythic Weapon Fusion card + 2 other cards)
+            MagicBolt mb = (MagicBolt) player.findWeapon("magic_bolt");
+            mb.setStateForRestore(5, true);
+            ChainLightning cl = (ChainLightning) player.findWeapon("chain_lightning");
+            cl.setStateForRestore(5, true);
+            player.addFusionCore();
             world.collectXp(world.experience().xpToNextLevel());
             game.update(1f / 60f);
             saveShot(game, outDir.resolve("levelup.png"));
@@ -215,10 +254,32 @@ public final class Main {
             }
             saveShot(game, outDir.resolve("v2_chaos.png"));
 
+            // 9b. v3.0 2P Co-op + Legendary Fusion + Elite Affix + FusionCore + Boss Rush showcase
+            PlayingState coopPlay = game.startNewRun(3030L, CharacterClass.ARCANIST,
+                    ArenaTheme.OBSIDIAN_SANCTUM, DifficultyMode.BOSS_RUSH, true);
+            World cw3 = coopPlay.world();
+            Player p1 = cw3.player();
+            p1.addWeapon(new AstralOblivion(cfg));
+            p1.addWeapon(new GlacialMaelstrom(cfg));
+            p1.addFusionCore();
+            cw3.spawner().spawnBossRushWave(2, 45f, cw3);
+            Enemy affixedElite = cw3.enemyFactory().create(EnemyType.IRON_SENTINEL, p1.x() - 180f, p1.y() - 60f, 1.4f);
+            affixedElite.makeElite(3.8f, 1.25f, EliteAffix.VAMPIRIC);
+            cw3.spawnEnemy(affixedElite);
+            cw3.addPickup(new FusionCore(p1.x() + 145f, p1.y() + 75f, 14f));
+            for (int i = 0; i < 24; i++) {
+                game.update(1f / 60f);
+            }
+            saveShot(game, outDir.resolve("coop_fusion.png"));
+
             // 10. Game Over screen
             PlayingState losing = game.startNewRun(77L);
             losing.world().setElapsedTime(142f);
-            losing.world().damagePlayer(losing.world().player().maxHp());
+            losing.world().runStats().recordDamage("astral_oblivion", 18420);
+            losing.world().runStats().recordDamage("frost_nova", 7310);
+            losing.world().runStats().recordDamage("ultimate", 4120);
+            losing.world().player().addRevive(-losing.world().player().revivesRemaining());
+            losing.world().damagePlayer(losing.world().player().maxHp() + 999);
             game.update(1f / 60f);
             saveShot(game, outDir.resolve("gameover.png"));
         } finally {

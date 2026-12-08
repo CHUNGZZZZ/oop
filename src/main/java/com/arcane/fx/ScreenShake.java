@@ -8,20 +8,32 @@ import com.arcane.core.Rng;
 public final class ScreenShake {
     private final float maxOffset;
     private float trauma;
+    private boolean enabled = true;
 
     /** Creates a shake controller reading max offset from {@code cfg}. */
     public ScreenShake(GameConfig cfg) {
         this.maxOffset = cfg.f("fx.shake_max_offset");
     }
 
+    /** Enables or disables camera screen shake (driven by GameSettings). */
+    public void setEnabled(boolean enabled) {
+        this.enabled = enabled;
+        if (!enabled) {
+            trauma = 0f;
+        }
+    }
+
     /** Adds trauma in [0, 1], clamped to 1. */
     public void addTrauma(float amount) {
+        if (!enabled) {
+            return;
+        }
         trauma = Math.min(1f, trauma + Math.max(0f, amount));
     }
 
     /** Decays trauma and writes the resulting jitter offset onto {@code cam}. */
     public void update(float dt, Camera cam, Rng rng) {
-        if (trauma <= 0f) {
+        if (!enabled || trauma <= 0f) {
             cam.setShake(0f, 0f);
             return;
         }

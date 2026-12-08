@@ -37,10 +37,12 @@ public abstract class Enemy extends Entity implements Damageable {
     protected int contactDamage;
     protected int xpValue;
     protected boolean elite;
+    protected EliteAffix affix = EliteAffix.NONE;
     protected float hitFlashTimer;
     protected float knockVx;
     protected float knockVy;
     protected float anim;
+    private float teleportTimer = 4.5f;
     private boolean deathNotified;
     private Consumer<Enemy> onDeath;
     private final List<StatusEffect> statuses = new ArrayList<>(4);
@@ -58,14 +60,38 @@ public abstract class Enemy extends Entity implements Damageable {
 
     /** Promotes this enemy into a golden-crowned Elite Champion. */
     public void makeElite(float hpMult, float dmgMult) {
+        makeElite(hpMult, dmgMult, EliteAffix.NONE);
+    }
+
+    /** Promotes this enemy into an Elite Champion carrying a tactical {@link EliteAffix}. */
+    public void makeElite(float hpMult, float dmgMult, EliteAffix affix) {
         if (elite || isBoss()) {
             return;
         }
         this.elite = true;
+        this.affix = affix != null ? affix : EliteAffix.NONE;
         this.maxHp = Math.max(1, Math.round(this.maxHp * hpMult));
         this.hp = this.maxHp;
         this.contactDamage = Math.max(1, Math.round(this.contactDamage * dmgMult));
         this.xpValue *= 3;
+        if (this.affix == EliteAffix.SWIFT) {
+            this.speed *= 1.40f;
+        }
+    }
+
+    public EliteAffix affix() {
+        return affix;
+    }
+
+    /** Triggered when this enemy damages a player (handles Vampiric lifesteal). */
+    public void onHitPlayer(World world) {
+        if (affix == EliteAffix.VAMPIRIC && alive && hp > 0 && hp < maxHp) {
+            int heal = Math.max(10, Math.round(maxHp * 0.12f));
+            hp = Math.min(maxHp, hp + heal);
+            if (world != null) {
+                world.particles().ring(pos.x, pos.y, EliteAffix.VAMPIRIC.accent(), 10, 90f, 3.5f, 0.28f);
+            }
+        }
     }
 
     /** Registers a listener invoked at most once when this enemy dies. */
@@ -147,6 +173,9 @@ public abstract class Enemy extends Entity implements Damageable {
         if (isStunned()) {
             return 0f;
         }
+        if (affix == EliteAffix.FROSTBOUND) {
+            return speed;
+        }
         float mult = 1f;
         for (int i = 0; i < statuses.size(); i++) {
             mult *= statuses.get(i).speedMultiplier();
@@ -217,6 +246,21 @@ public abstract class Enemy extends Entity implements Damageable {
         }
 
         if (alive && !isStunned()) {
+            if (affix == EliteAffix.TELEPORTER) {
+                teleportTimer -= dt;
+                if (teleportTimer <= 0f) {
+                    teleportTimer = 4.5f;
+                    var target = world.nearestLivingPlayer(pos.x, pos.y);
+                    if (target != null) {
+                        double ang = world.rng().nextFloat() * Math.PI * 2.0;
+                        float tx = target.x() + (float) Math.cos(ang) * 165f;
+                        float ty = target.y() + (float) Math.sin(ang) * 165f;
+                        world.particles().ring(pos.x, pos.y, EliteAffix.TELEPORTER.accent(), 10, 120f, 3.5f, 0.25f);
+                        pos.set(tx, ty);
+                        world.particles().ring(pos.x, pos.y, EliteAffix.TELEPORTER.accent(), 12, 140f, 3.5f, 0.28f);
+                    }
+                }
+            }
             behave(dt, world);
         }
         clampTo(world.arenaSize());
@@ -260,7 +304,7 @@ public abstract class Enemy extends Entity implements Damageable {
 
         if (elite) {
             int er = Math.round(radius + 6);
-            g.setColor(Palette.GOLD);
+            g.setColor(affix.accent());
             g.setStroke(ELITE_STROKE);
             g.drawOval(Math.round(pos.x) - er, Math.round(pos.y) - er, er * 2, er * 2);
         }

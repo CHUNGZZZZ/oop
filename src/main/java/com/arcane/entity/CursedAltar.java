@@ -8,6 +8,7 @@ import com.arcane.entity.enemy.EnemyType;
 import com.arcane.fx.GlowCache;
 import com.arcane.fx.Palette;
 import com.arcane.fx.WorldSpriteBank;
+import com.arcane.system.Achievement;
 import com.arcane.system.I18n;
 
 import java.awt.BasicStroke;
@@ -42,8 +43,16 @@ public final class CursedAltar extends Entity {
         if (completed || !alive) {
             return;
         }
-        Player p = world.player();
-        if (Vector2.dist(pos.x, pos.y, p.x(), p.y()) <= radius + p.radius() * 0.5f) {
+        boolean inside = false;
+        var players = world.players();
+        for (int i = 0; i < players.size(); i++) {
+            Player p = players.get(i);
+            if (!p.isDead() && Vector2.dist(pos.x, pos.y, p.x(), p.y()) <= radius + p.radius() * 0.5f) {
+                inside = true;
+                break;
+            }
+        }
+        if (inside) {
             progress += dt;
             if (progress >= chargeTime) {
                 completeRitual(world);
@@ -80,6 +89,7 @@ public final class CursedAltar extends Entity {
 
         world.addRunGold(goldReward);
         world.collectXp(world.experience().xpToNextLevel());
+        world.unlockAchievement(Achievement.ALTAR_BRAVE);
         world.playSound(SoundEffect.EVOLVE);
         world.particles().ring(pos.x, pos.y, Palette.ARCANE_VIOLET, 28, 220f, 5f, 0.5f);
         world.showBanner(I18n.tf("banner.altar_clear", goldReward), Palette.ARCANE_VIOLET, 3.0f);

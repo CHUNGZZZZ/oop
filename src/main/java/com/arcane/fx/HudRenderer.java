@@ -11,278 +11,260 @@ import com.arcane.system.FrenzySystem;
 import com.arcane.system.I18n;
 import com.arcane.weapon.Weapon;
 
-import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Font;
-import java.awt.GradientPaint;
 import java.awt.Graphics2D;
-import java.awt.Stroke;
-import java.awt.geom.RoundRectangle2D;
 import java.util.List;
 
 /**
- * Draws the screen-space HUD: XP, HP, Dash, [Q] Ultimate Fury, Weapon slots,
- * Combat Frenzy rank/streak card, Timer/Mode, Kills, Gold, Mute, and Boss/Mini-Boss bars.
+ * Handcrafted retro pixel-art HUD: stepped XP/HP/Dash/Ultimate gauges,
+ * Legendary/Evolved weapon chips, Fusion Core & Phoenix Revive counters,
+ * 2P Co-op partner health bar, Boss Rush wave display, Combat Frenzy box,
+ * and segmented Boss/Mini-Boss bars.
  */
 public final class HudRenderer {
-    private static final Font TIMER_FONT = new Font("SansSerif", Font.BOLD, 24);
-    private static final Font RANK_FONT = new Font("SansSerif", Font.BOLD, 26);
-    private static final Font LABEL_FONT = new Font("SansSerif", Font.BOLD, 13);
-    private static final Font SMALL_FONT = new Font("SansSerif", Font.PLAIN, 12);
-    private static final Font CHIP_FONT = new Font("SansSerif", Font.BOLD, 11);
+    private static final Font TIMER_FONT = PixelUi.bold(22);
+    private static final Font RANK_FONT = PixelUi.bold(26);
+    private static final Font LABEL_FONT = PixelUi.bold(13);
+    private static final Font SMALL_FONT = PixelUi.bold(11);
+    private static final Font CHIP_FONT = PixelUi.bold(11);
 
-    private static final Stroke THIN_STROKE = new BasicStroke(1.2f);
-    private static final Stroke MED_STROKE = new BasicStroke(1.6f);
-    private static final Color XP_BG = new Color(12, 16, 28, 230);
-    private static final Color XP_START = new Color(0x1db96b);
-    private static final Color XP_TIP = new Color(220, 255, 235, 190);
-    private static final Color XP_BORDER = new Color(70, 90, 130, 140);
-    private static final Color HP_BG = new Color(18, 12, 22, 230);
-    private static final Color HP_START = new Color(0xb51f3e);
-    private static final Color HP_BORDER = new Color(255, 130, 150, 160);
-    private static final Color BOSS_BG = new Color(20, 10, 14, 235);
-    private static final Color DASH_READY_FILL = new Color(79, 227, 255, 90);
-    private static final Color DASH_CHARGE_FILL = new Color(79, 227, 255, 45);
-    private static final Color FURY_READY_FILL = new Color(255, 196, 61, 105);
-    private static final Color FURY_CHARGE_FILL = new Color(179, 108, 255, 65);
-
-    /** Renders full v2.0 HUD directly from {@link World}. */
+    /** Renders full v3.0 HUD directly from {@link World}. */
     public void render(Graphics2D g, int width, int height, World world, int fps, boolean muted) {
-        render(g, width, height, world.player(), world.experience(), world.frenzy(),
+        int rushWave = world.difficulty().isBossRush() ? world.spawner().bossRushWave() : 0;
+        renderFull(g, width, height, world.player(), world.player2(), world.experience(), world.frenzy(),
                 world.elapsedTime(), world.winTime(), world.kills(), world.runGold(),
-                world.theme(), world.difficulty(), world.activeBoss(), world.activeMiniBoss(),
+                world.theme(), world.difficulty(), rushWave, world.activeBoss(), world.activeMiniBoss(),
                 fps, muted);
     }
 
     /** Backwards-compatible overload with default theme/gold/frenzy values. */
     public void render(Graphics2D g, int width, int height, Player player, ExperienceSystem xp,
                        float elapsedSec, float winSec, int kills, BossGolem boss, int fps) {
-        render(g, width, height, player, xp, null, elapsedSec, winSec, kills, 0,
-                ArenaTheme.OBSIDIAN_SANCTUM, DifficultyMode.STANDARD, boss, null, fps, true);
+        renderFull(g, width, height, player, null, xp, null, elapsedSec, winSec, kills, 0,
+                ArenaTheme.OBSIDIAN_SANCTUM, DifficultyMode.STANDARD, 0, boss, null, fps, true);
     }
 
     /** Backwards-compatible v1.5 overload. */
     public void render(Graphics2D g, int width, int height, Player player, ExperienceSystem xp,
                        float elapsedSec, float winSec, int kills, int runGold,
                        ArenaTheme theme, BossGolem boss, int fps, boolean muted) {
-        render(g, width, height, player, xp, null, elapsedSec, winSec, kills, runGold,
-                theme, DifficultyMode.STANDARD, boss, null, fps, muted);
+        renderFull(g, width, height, player, null, xp, null, elapsedSec, winSec, kills, runGold,
+                theme, DifficultyMode.STANDARD, 0, boss, null, fps, muted);
     }
 
-    /** Full HUD pass. */
+    /** Backwards-compatible v2.0 overload. */
     public void render(Graphics2D g, int width, int height, Player player, ExperienceSystem xp,
                        FrenzySystem frenzy, float elapsedSec, float winSec, int kills, int runGold,
                        ArenaTheme theme, DifficultyMode difficulty, BossGolem boss,
                        CrimsonLich miniBoss, int fps, boolean muted) {
-        // 1. Top full-width XP bar
-        int xpH = 12;
-        g.setColor(XP_BG);
-        g.fillRect(0, 0, width, xpH);
-        int fillW = Math.round(width * xp.progress());
-        if (fillW > 0) {
-            g.setPaint(new GradientPaint(0, 0, XP_START, fillW, 0, Palette.XP_GREEN));
-            g.fillRect(0, 0, fillW, xpH);
-            g.setColor(XP_TIP);
-            g.fillRect(Math.max(0, fillW - 3), 0, 3, xpH);
-        }
-        g.setColor(XP_BORDER);
-        g.drawLine(0, xpH, width, xpH);
+        renderFull(g, width, height, player, null, xp, frenzy, elapsedSec, winSec, kills, runGold,
+                theme, difficulty, 0, boss, miniBoss, fps, muted);
+    }
+
+    private void renderFull(Graphics2D g, int width, int height, Player player, Player player2,
+                            ExperienceSystem xp, FrenzySystem frenzy, float elapsedSec, float winSec,
+                            int kills, int runGold, ArenaTheme theme, DifficultyMode difficulty,
+                            int bossRushWave, BossGolem boss, CrimsonLich miniBoss, int fps, boolean muted) {
+        // 1. Top full-width segmented pixel XP bar
+        PixelUi.drawBar(g, 0, 0, width, 12, xp.progress(), PixelUi.JADE, PixelUi.BG_DARK, 12);
 
         // 2. Top-left row: LV, HP, DASH, [Q] ULT
-        RoundRectangle2D lvPill = new RoundRectangle2D.Float(16, 22, 68, 26, 12, 12);
-        g.setColor(Palette.PANEL);
-        g.fill(lvPill);
-        g.setColor(Palette.XP_GREEN);
-        g.setStroke(MED_STROKE);
-        g.draw(lvPill);
-        Text.outlinedCentered(g, I18n.tf("hud.lv", xp.level()), 50, 40, LABEL_FONT, Palette.XP_GREEN);
+        PixelUi.drawPanel(g, 14, 18, 66, 28, PixelUi.PANEL_FILL, PixelUi.JADE, false);
+        PixelUi.drawCentered(g, I18n.tf("hud.lv", xp.level()), 47, 37, LABEL_FONT, PixelUi.JADE);
 
-        int hpX = 92;
-        int hpY = 23;
-        int hpW = 190;
-        int hpH = 24;
-        RoundRectangle2D hpBg = new RoundRectangle2D.Float(hpX, hpY, hpW, hpH, 10, 10);
-        g.setColor(HP_BG);
-        g.fill(hpBg);
+        int hpX = 86;
+        int hpY = 19;
+        int hpW = 186;
+        int hpH = 26;
         float hpRatio = player.maxHp() > 0 ? Math.max(0f, (float) player.hp() / player.maxHp()) : 0f;
-        int hpFill = Math.round((hpW - 4) * hpRatio);
-        if (hpFill > 0) {
-            g.setPaint(new GradientPaint(hpX, hpY, HP_START, hpX + hpFill, hpY, Palette.HP_RED));
-            g.fill(new RoundRectangle2D.Float(hpX + 2, hpY + 2, hpFill, hpH - 4, 8, 8));
-        }
-        g.setColor(HP_BORDER);
-        g.draw(hpBg);
-        Text.outlinedCentered(g, I18n.tf("hud.hp", player.hp(), player.maxHp()),
-                hpX + hpW / 2f, hpY + 17, LABEL_FONT, Palette.TEXT);
+        PixelUi.drawBar(g, hpX, hpY, hpW, hpH, hpRatio, PixelUi.CRIMSON, PixelUi.PANEL_INSET, 5);
+        String hpLabel = player2 != null
+                ? I18n.tf("hud.p1_hp", player.hp(), player.maxHp())
+                : I18n.tf("hud.hp", player.hp(), player.maxHp());
+        PixelUi.drawCentered(g, hpLabel, hpX + hpW / 2, hpY + 18, LABEL_FONT, PixelUi.PARCHMENT);
 
-        int dashX = 290;
-        int dashY = 23;
-        int dashW = 114;
-        int dashH = 24;
-        RoundRectangle2D dashPill = new RoundRectangle2D.Float(dashX, dashY, dashW, dashH, 10, 10);
-        g.setColor(Palette.PANEL);
-        g.fill(dashPill);
+        int dashX = 278;
+        int dashY = 19;
+        int dashW = 108;
+        int dashH = 26;
         float dashRatio = player.dashReadyRatio();
-        int dashFill = Math.round((dashW - 4) * dashRatio);
-        if (dashFill > 0) {
-            g.setColor(dashRatio >= 1f ? DASH_READY_FILL : DASH_CHARGE_FILL);
-            g.fill(new RoundRectangle2D.Float(dashX + 2, dashY + 2, dashFill, dashH - 4, 8, 8));
-        }
-        g.setColor(dashRatio >= 1f ? Palette.ARCANE_CYAN : Palette.TEXT_DIM);
-        g.setStroke(THIN_STROKE);
-        g.draw(dashPill);
+        PixelUi.drawBar(g, dashX, dashY, dashW, dashH, dashRatio,
+                dashRatio >= 1f ? PixelUi.FROST : new Color(0x28566b), PixelUi.PANEL_INSET, 0);
         String dashLabel = dashRatio >= 1f
                 ? I18n.t("hud.dash_ready")
                 : I18n.tf("hud.dash_cd", player.dashCooldownRemaining());
-        Text.outlinedCentered(g, dashLabel, dashX + dashW / 2f, dashY + 16, CHIP_FONT,
-                dashRatio >= 1f ? Palette.ARCANE_CYAN : Palette.TEXT_DIM);
+        PixelUi.drawCentered(g, dashLabel, dashX + dashW / 2, dashY + 18, CHIP_FONT,
+                dashRatio >= 1f ? Color.WHITE : PixelUi.ASH);
 
-        // [Q] Class Ultimate Fury pill
         if (frenzy != null) {
-            int ultX = 412;
-            int ultY = 23;
-            int ultW = 132;
-            int ultH = 24;
-            RoundRectangle2D ultPill = new RoundRectangle2D.Float(ultX, ultY, ultW, ultH, 10, 10);
-            g.setColor(Palette.PANEL);
-            g.fill(ultPill);
+            int ultX = 392;
+            int ultY = 19;
+            int ultW = 128;
+            int ultH = 26;
             float furyRatio = frenzy.furyRatio();
             boolean ultReady = frenzy.isUltimateReady();
-            int ultFill = Math.round((ultW - 4) * furyRatio);
-            if (ultFill > 0) {
-                g.setColor(ultReady ? FURY_READY_FILL : FURY_CHARGE_FILL);
-                g.fill(new RoundRectangle2D.Float(ultX + 2, ultY + 2, ultFill, ultH - 4, 8, 8));
-            }
-            g.setColor(ultReady ? Palette.GOLD : Palette.ARCANE_VIOLET);
-            g.setStroke(ultReady ? MED_STROKE : THIN_STROKE);
-            g.draw(ultPill);
+            PixelUi.drawBar(g, ultX, ultY, ultW, ultH, furyRatio,
+                    ultReady ? PixelUi.GOLD : PixelUi.AMETHYST, PixelUi.PANEL_INSET, 0);
             String ultLabel = ultReady
                     ? I18n.t("hud.ult_ready")
                     : I18n.tf("hud.ult_pct", Math.round(furyRatio * 100f));
-            Text.outlinedCentered(g, ultLabel, ultX + ultW / 2f, ultY + 16, CHIP_FONT,
-                    ultReady ? Palette.GOLD : Palette.TEXT);
+            PixelUi.drawCentered(g, ultLabel, ultX + ultW / 2, ultY + 18, CHIP_FONT,
+                    ultReady ? Color.WHITE : PixelUi.PARCHMENT);
         }
 
-        // 3. Equipped weapon chips with 16x16 pixel icons (wrap below y=56 before center kills text)
+        // 3. Equipped weapon chips + Phoenix Revive & Fusion Core counters
         List<Weapon> weapons = player.weapons();
-        int chipX = 16;
-        int chipY = 56;
-        int maxChipRight = Math.min(520, width / 2 - 125);
+        int chipX = 14;
+        int chipY = 52;
+        int maxChipRight = Math.min(520, width / 2 - 140);
         for (int i = 0; i < weapons.size(); i++) {
             Weapon w = weapons.get(i);
-            String label = w.isEvolved() ? ("★ " + w.name()) : I18n.tf("hud.weapon_lv", w.name(), w.level());
-            Color accent = w.isEvolved() ? Palette.GOLD : Palette.ARCANE_CYAN;
+            String prefix = w.isLegendary() ? "[*] " : (w.isEvolved() ? "[+] " : "");
+            String label = w.isEvolved() ? (prefix + w.name()) : I18n.tf("hud.weapon_lv", w.name(), w.level());
+            Color accent = w.isLegendary() ? PixelUi.MYTHIC : (w.isEvolved() ? PixelUi.GOLD : PixelUi.FROST);
             var icon = UiIconBank.weaponIcon(w.id());
             g.setFont(CHIP_FONT);
             int labelW = g.getFontMetrics().stringWidth(label);
             int iconPad = icon != null ? 20 : 0;
             int tw = labelW + 16 + iconPad;
-            if (chipX > 16 && chipX + tw > maxChipRight) {
-                chipX = 16;
+            if (chipX > 14 && chipX + tw > maxChipRight) {
+                chipX = 14;
                 chipY += 26;
             }
-            RoundRectangle2D chip = new RoundRectangle2D.Float(chipX, chipY, tw, 22, 8, 8);
-            g.setColor(Palette.PANEL);
-            g.fill(chip);
-            g.setColor(accent);
-            g.setStroke(w.isEvolved() ? MED_STROKE : THIN_STROKE);
-            g.draw(chip);
+            PixelUi.drawPanel(g, chipX, chipY, tw, 24, PixelUi.PANEL_FILL, accent, false);
             if (icon != null) {
-                g.drawImage(icon, chipX + 5, chipY + 3, 16, 16, null);
-                Text.centered(g, label, chipX + 24 + labelW / 2f, chipY + 15, CHIP_FONT, accent);
+                g.drawImage(icon, chipX + 5, chipY + 4, 16, 16, null);
+                PixelUi.drawText(g, label, chipX + 24, chipY + 16, CHIP_FONT, accent);
             } else {
-                Text.centered(g, label, chipX + tw / 2f, chipY + 15, CHIP_FONT, accent);
+                PixelUi.drawCentered(g, label, chipX + tw / 2, chipY + 16, CHIP_FONT, accent);
             }
-            chipX += tw + 8;
+            chipX += tw + 6;
         }
 
-        // 4. Top-center survival timer & kills + gold
-        String timeStr = difficulty != null && difficulty.isEndless()
-                ? I18n.tf("hud.endless", formatTime(elapsedSec))
-                : formatTime(elapsedSec) + " / " + formatTime(winSec);
-        Text.outlinedCentered(g, timeStr, width / 2f, 40, TIMER_FONT, Palette.TEXT);
-        Text.outlinedCentered(g, I18n.tf("hud.kills_gold", kills, runGold),
-                width / 2f, 61, LABEL_FONT, Palette.GOLD);
+        if (player.revivesRemaining() > 0) {
+            String revTxt = I18n.tf("hud.revives", player.revivesRemaining());
+            g.setFont(CHIP_FONT);
+            int rw = g.getFontMetrics().stringWidth(revTxt) + 16;
+            if (chipX > 14 && chipX + rw > maxChipRight) {
+                chipX = 14;
+                chipY += 26;
+            }
+            PixelUi.drawPanel(g, chipX, chipY, rw, 24, PixelUi.PANEL_FILL, PixelUi.JADE, false);
+            PixelUi.drawCentered(g, revTxt, chipX + rw / 2, chipY + 16, CHIP_FONT, PixelUi.JADE);
+            chipX += rw + 6;
+        }
+        if (player.fusionCores() > 0) {
+            String coreTxt = I18n.tf("hud.cores", player.fusionCores());
+            g.setFont(CHIP_FONT);
+            int cw = g.getFontMetrics().stringWidth(coreTxt) + 16;
+            if (chipX > 14 && chipX + cw > maxChipRight) {
+                chipX = 14;
+                chipY += 26;
+            }
+            PixelUi.drawPanel(g, chipX, chipY, cw, 24, PixelUi.PANEL_FILL, PixelUi.MYTHIC, false);
+            PixelUi.drawCentered(g, coreTxt, chipX + cw / 2, chipY + 16, CHIP_FONT, PixelUi.MYTHIC);
+        }
 
-        // 5. Top-right status tag (Theme • Mode • Audio • FPS) + Combat Frenzy card
+        // 4. Top-center Timer / Boss Rush Wave & Kills + Gold stone plaque
+        String timeStr;
+        Color timerCol = PixelUi.PARCHMENT;
+        if (difficulty != null && difficulty.isBossRush()) {
+            int waveDisplay = Math.max(1, bossRushWave);
+            timeStr = I18n.tf("hud.boss_rush_wave", waveDisplay, 5, formatTime(elapsedSec));
+            timerCol = PixelUi.MYTHIC;
+        } else if (difficulty != null && difficulty.isEndless()) {
+            timeStr = I18n.tf("hud.endless", formatTime(elapsedSec));
+            timerCol = PixelUi.AMETHYST;
+        } else {
+            timeStr = formatTime(elapsedSec) + " / " + formatTime(winSec);
+        }
+        int plaqueW = 244;
+        int plaqueX = (width - plaqueW) / 2;
+        PixelUi.drawPanel(g, plaqueX, 16, plaqueW, 52, PixelUi.PANEL_FILL, PixelUi.BORDER_STONE, false);
+        PixelUi.drawCentered(g, timeStr, width / 2, 40, TIMER_FONT, timerCol);
+        PixelUi.drawCentered(g, I18n.tf("hud.kills_gold", kills, runGold),
+                width / 2, 59, LABEL_FONT, PixelUi.GOLD);
+
+        // 5. Top-right status strip + Combat Frenzy card
         String modeTag = (difficulty != null ? difficulty.displayName() : DifficultyMode.STANDARD.displayName()).toUpperCase();
         String sfxTag = I18n.t(muted ? "hud.sfx_off" : "hud.sfx_on");
-        String rightText = theme.displayName() + "  •  " + modeTag + "  •  [V] " + sfxTag + "  •  " + fps + " FPS";
+        String rightText = theme.displayName() + " | " + modeTag + " | [V] " + sfxTag + " | " + fps + " FPS";
         g.setFont(SMALL_FONT);
         int rtw = g.getFontMetrics().stringWidth(rightText);
-        Text.outlined(g, rightText, width - 16 - rtw, 34, SMALL_FONT, Palette.TEXT_DIM);
+        PixelUi.drawText(g, rightText, width - 14 - rtw, 30, SMALL_FONT, PixelUi.ASH);
 
         if (frenzy != null) {
             renderFrenzyCard(g, width, frenzy);
         }
 
-        // 6. Boss & Mid-Boss HP bars at bottom-center
-        int nextBarY = height - 48;
+        // 6. Optional 2P Co-op Partner HUD box at bottom-left
+        if (player2 != null) {
+            int p2X = 14;
+            int p2Y = height - 54;
+            int p2W = 212;
+            PixelUi.drawPanel(g, p2X, p2Y, p2W, 40, PixelUi.PANEL_FILL,
+                    player2.isDead() ? PixelUi.CRIMSON : PixelUi.JADE, false);
+            float p2Ratio = player2.maxHp() > 0 ? Math.max(0f, (float) player2.hp() / player2.maxHp()) : 0f;
+            PixelUi.drawBar(g, p2X + 8, p2Y + 8, p2W - 16, 24, p2Ratio,
+                    PixelUi.JADE, PixelUi.PANEL_INSET, 5);
+            String p2Label = player2.isDead()
+                    ? I18n.t("hud.p2_downed")
+                    : I18n.tf("hud.p2_hp", player2.hp(), player2.maxHp());
+            PixelUi.drawCentered(g, p2Label, p2X + p2W / 2, p2Y + 25, CHIP_FONT, PixelUi.PARCHMENT);
+        }
+
+        // 7. Boss & Mid-Boss HP bars at bottom-center
+        int nextBarY = height - 46;
         if (boss != null && boss.isAlive()) {
             String title = boss.phase() == 3
                     ? I18n.t("hud.boss_enraged")
                     : I18n.tf("hud.boss_title", boss.phase());
-            drawEnemyBar(g, width, nextBarY, title, boss, Palette.EMBER, Palette.BLOOD, Palette.GOLD, true);
+            drawEnemyBar(g, width, nextBarY, title, boss, PixelUi.MYTHIC, PixelUi.CRIMSON, true);
             nextBarY -= 54;
         }
         if (miniBoss != null && miniBoss.isAlive()) {
             drawEnemyBar(g, width, nextBarY, I18n.t("hud.miniboss_title"), miniBoss,
-                    Palette.ARCANE_VIOLET, Palette.BLOOD, Palette.ARCANE_VIOLET, false);
+                    PixelUi.AMETHYST, PixelUi.AMETHYST, false);
         }
     }
 
     private void renderFrenzyCard(Graphics2D g, int width, FrenzySystem frenzy) {
         FrenzySystem.Rank rank = frenzy.rank();
-        int cardW = 248;
-        int cardH = 44;
-        int cx = width - 16 - cardW;
-        int cy = 46;
-        RoundRectangle2D card = new RoundRectangle2D.Float(cx, cy, cardW, cardH, 10, 10);
-        g.setColor(Palette.PANEL);
-        g.fill(card);
-        g.setColor(rank.color());
-        g.setStroke(rank == FrenzySystem.Rank.S ? MED_STROKE : THIN_STROKE);
-        g.draw(card);
+        int cardW = 252;
+        int cardH = 48;
+        int cx = width - 14 - cardW;
+        int cy = 40;
+        PixelUi.drawPanel(g, cx, cy, cardW, cardH, PixelUi.PANEL_FILL, rank.color(), false);
 
-        Text.outlinedCentered(g, rank.label(), cx + 24, cy + 29, RANK_FONT, rank.color());
+        PixelUi.drawCentered(g, rank.label(), cx + 26, cy + 31, RANK_FONT, rank.color());
         int spdPct = Math.round(rank.attackSpeedBonus() * 100f);
         int lootPct = Math.round((rank.rewardMultiplier() - 1f) * 100f);
-        Text.outlined(g, I18n.tf("hud.frenzy_title", frenzy.streak()), cx + 48, cy + 18, CHIP_FONT, Palette.TEXT);
-        Text.outlined(g, I18n.tf("hud.frenzy_bonus", spdPct, lootPct), cx + 48, cy + 32, SMALL_FONT, rank.color());
+        PixelUi.drawText(g, I18n.tf("hud.frenzy_title", frenzy.streak()), cx + 50, cy + 19, CHIP_FONT, PixelUi.PARCHMENT);
+        PixelUi.drawText(g, I18n.tf("hud.frenzy_bonus", spdPct, lootPct), cx + 50, cy + 34, SMALL_FONT, rank.color());
 
-        int barW = cardW - 12;
+        int barW = cardW - 14;
         int barFill = Math.round(barW * frenzy.streakTimerRatio());
         if (barFill > 0) {
             g.setColor(rank.color());
-            g.fillRect(cx + 6, cy + cardH - 5, barFill, 2);
+            g.fillRect(cx + 7, cy + cardH - 7, barFill, 3);
         }
     }
 
     private static void drawEnemyBar(Graphics2D g, int width, int y, String title, Enemy target,
-                                     Color titleColor, Color gradLeft, Color gradRight, boolean bossNotches) {
-        int bw = 460;
-        int bh = 22;
+                                     Color titleColor, Color fillColor, boolean bossNotches) {
+        int bw = 470;
+        int bh = 24;
         int bx = (width - bw) / 2;
-        Text.outlinedCentered(g, title, width / 2f, y - 8, LABEL_FONT, titleColor);
-        RoundRectangle2D bg = new RoundRectangle2D.Float(bx, y, bw, bh, 10, 10);
-        g.setColor(BOSS_BG);
-        g.fill(bg);
+        PixelUi.drawCentered(g, title, width / 2, y - 6, LABEL_FONT, titleColor);
         float ratio = target.maxHp() > 0 ? Math.max(0f, (float) target.hp() / target.maxHp()) : 0f;
-        int fill = Math.round((bw - 4) * ratio);
-        if (fill > 0) {
-            g.setPaint(new GradientPaint(bx, y, gradLeft, bx + fill, y, gradRight));
-            g.fill(new RoundRectangle2D.Float(bx + 2, y + 2, fill, bh - 4, 8, 8));
-        }
+        PixelUi.drawBar(g, bx, y, bw, bh, ratio, fillColor, PixelUi.BG_DARK, 0);
         if (bossNotches) {
-            g.setColor(BOSS_BG);
-            int n1 = bx + Math.round(bw * 0.30f);
-            int n2 = bx + Math.round(bw * 0.65f);
-            g.fillRect(n1, y + 2, 2, bh - 4);
-            g.fillRect(n2, y + 2, 2, bh - 4);
+            g.setColor(PixelUi.BORDER_INK);
+            g.fillRect(bx + Math.round(bw * 0.30f), y + 2, 2, bh - 4);
+            g.fillRect(bx + Math.round(bw * 0.65f), y + 2, 2, bh - 4);
         }
-        g.setColor(gradRight);
-        g.setStroke(MED_STROKE);
-        g.draw(bg);
+        PixelUi.drawCentered(g, target.hp() + " / " + target.maxHp(), width / 2, y + 17, SMALL_FONT, Color.WHITE);
     }
 
     /** Formats seconds as MM:SS. */

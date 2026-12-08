@@ -5,15 +5,20 @@ import com.arcane.entity.CharacterClass;
 import com.arcane.fx.ArenaTheme;
 import com.arcane.render.GameRenderer;
 import com.arcane.render.SwingGraphicsRenderer;
+import com.arcane.state.AchievementsState;
+import com.arcane.state.BestiaryState;
 import com.arcane.state.GameOverState;
+import com.arcane.state.GameState;
 import com.arcane.state.LevelUpState;
 import com.arcane.state.MenuState;
 import com.arcane.state.PausedState;
 import com.arcane.state.PlayingState;
+import com.arcane.state.SettingsState;
 import com.arcane.state.ShopState;
 import com.arcane.state.StateManager;
 import com.arcane.state.VictoryState;
 import com.arcane.system.DifficultyMode;
+import com.arcane.system.GameSettings;
 import com.arcane.system.I18n;
 import com.arcane.system.MetaProgression;
 import com.arcane.system.RunSnapshot;
@@ -35,6 +40,7 @@ public final class Game {
     private final MetaProgression meta;
     private final SaveManager saves;
     private final SoundManager sound;
+    private final GameSettings settings;
     private final InputHandler input;
     private final GameRenderer renderer;
     private final StateManager states = new StateManager();
@@ -52,38 +58,54 @@ public final class Game {
     /** Full constructor wiring persistent storage, procedural audio, and Bridge renderer. */
     public Game(GameConfig cfg, ScoreManager scores, MetaProgression meta,
                 SaveManager saves, SoundManager sound, InputHandler input) {
-        this(cfg, scores, meta, saves, sound, input, new SwingGraphicsRenderer());
+        this(cfg, scores, meta, saves, sound, GameSettings.inMemory(), input, new SwingGraphicsRenderer());
     }
 
     public Game(GameConfig cfg, ScoreManager scores, MetaProgression meta,
                 SaveManager saves, SoundManager sound, InputHandler input, GameRenderer renderer) {
+        this(cfg, scores, meta, saves, sound, GameSettings.inMemory(), input, renderer);
+    }
+
+    public Game(GameConfig cfg, ScoreManager scores, MetaProgression meta,
+                SaveManager saves, SoundManager sound, GameSettings settings,
+                InputHandler input, GameRenderer renderer) {
         this.cfg = cfg;
         this.scores = scores;
         this.meta = meta;
         this.saves = saves;
         this.sound = sound;
+        this.settings = settings != null ? settings : GameSettings.inMemory();
         this.input = input;
         this.renderer = renderer;
         this.upgradePool = new UpgradePool(cfg);
         this.width = cfg.i("window.width");
         this.height = cfg.i("window.height");
+        this.sound.setSfxVolume(this.settings.sfxVolume());
+        this.sound.setBgmVolume(this.settings.bgmVolume());
         I18n.setLanguage(meta.selectedLanguage());
         this.states.setState(new MenuState(this));
     }
 
-    /** Starts a fresh run using the selected class/theme/difficulty from {@link MetaProgression}. */
+    /** Starts a fresh run using the selected class/theme/difficulty/co-op from {@link MetaProgression}. */
     public PlayingState startNewRun(long seed) {
-        return startNewRun(seed, meta.selectedClass(), meta.selectedTheme(), meta.selectedDifficulty());
+        return startNewRun(seed, meta.selectedClass(), meta.selectedTheme(),
+                meta.selectedDifficulty(), meta.isCoopEnabled());
     }
 
     /** Starts a fresh run with an explicit class and arena theme (inheriting selected difficulty). */
     public PlayingState startNewRun(long seed, CharacterClass cls, ArenaTheme theme) {
-        return startNewRun(seed, cls, theme, meta.selectedDifficulty());
+        return startNewRun(seed, cls, theme, meta.selectedDifficulty(), meta.isCoopEnabled());
     }
 
     /** Starts a fresh run with explicit class, arena theme, and difficulty mode. */
     public PlayingState startNewRun(long seed, CharacterClass cls, ArenaTheme theme, DifficultyMode difficulty) {
-        World world = new World(cfg, seed, cls, theme, difficulty, meta, sound);
+        return startNewRun(seed, cls, theme, difficulty, meta.isCoopEnabled());
+    }
+
+    /** Starts a fresh run with explicit class, theme, difficulty, and Solo/2P Co-op toggle. */
+    public PlayingState startNewRun(long seed, CharacterClass cls, ArenaTheme theme,
+                                    DifficultyMode difficulty, boolean coop) {
+        World world = new World(cfg, seed, cls, theme, difficulty, meta, sound, settings, coop);
         PlayingState playing = new PlayingState(this, world);
         states.setState(playing);
         return playing;
@@ -97,7 +119,7 @@ public final class Game {
         }
         saves.clear();
         World world = new World(cfg, snap.seed(), snap.characterClass(), snap.arenaTheme(),
-                snap.difficulty(), meta, sound);
+                snap.difficulty(), meta, sound, settings, false);
         world.restoreSnapshot(snap);
         PlayingState playing = new PlayingState(this, world);
         states.setState(playing);
@@ -112,6 +134,20 @@ public final class Game {
     public void showShop() {
         sound.setBgm(SoundManager.BgmTrack.NONE);
         states.setState(new ShopState(this));
+    }
+
+    public void showSettings(GameState returnTo) {
+        states.setState(new SettingsState(this, returnTo));
+    }
+
+    public void showBestiary() {
+        sound.setBgm(SoundManager.BgmTrack.NONE);
+        states.setState(new BestiaryState(this));
+    }
+
+    public void showAchievements() {
+        sound.setBgm(SoundManager.BgmTrack.NONE);
+        states.setState(new AchievementsState(this));
     }
 
     public void showPaused(PlayingState playing) {
@@ -179,6 +215,10 @@ public final class Game {
 
     public SoundManager sound() {
         return sound;
+    }
+
+    public GameSettings settings() {
+        return settings;
     }
 
     public InputHandler input() {

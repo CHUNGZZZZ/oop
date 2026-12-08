@@ -1,6 +1,6 @@
-# Arcane Survivors — v2.0 *Crimson Eclipse*
+# Arcane Survivors — v3.0 *Eclipse Reforged*
 
-Game sinh tồn đấu trường 2D (Arena Survival / Bullet Heaven kiểu *Vampire Survivors*) viết bằng **Java 17**, **Java Swing (`Graphics2D` active rendering)** và **Maven**, thiết kế theo kiến trúc hướng đối tượng (OOP).
+Game sinh tồn đấu trường 2D (Arena Survival / Bullet Heaven kiểu *Vampire Survivors*) viết bằng **Java 17**, **Java Swing (`Graphics2D` active rendering)** và **Maven**, thiết kế theo kiến trúc hướng đối tượng (OOP) chuẩn mực, giao diện **Pixel Art thủ công** (không gradient bóng AI) và **0 thư viện runtime bên ngoài**.
 
 ## Yêu cầu môi trường
 - **JDK 17+** (đã kiểm tra với Temurin 17.0.20.1)
@@ -9,7 +9,7 @@ Game sinh tồn đấu trường 2D (Arena Survival / Bullet Heaven kiểu *Vamp
 ## Cách build, chạy test, đo FPS và chơi game
 
 ```bash
-# 1. Chạy toàn bộ 16 bộ test JUnit 5 (37 test cases)
+# 1. Chạy toàn bộ 20 bộ test JUnit 5 (48 test cases)
 mvn test
 
 # 2. Đóng gói file JAR có thể chạy trực tiếp
@@ -21,65 +21,74 @@ java -jar target/arcane-survivors.jar
 # 4. Đo benchmark hiệu năng render & mô phỏng (mục tiêu < 16.6 ms / > 60 FPS)
 java -jar target/arcane-survivors.jar --bench
 
-# 5. Chụp bộ 10 ảnh QA các màn hình (lưu vào production/qa/evidence/)
+# 5. Chụp toàn bộ ảnh QA các màn hình (lưu vào production/qa/evidence/)
 java -jar target/arcane-survivors.jar --capture-evidence production/qa/evidence
 ```
 
 ## Điều khiển trong game
+
+### Chế độ 1 Người (Solo)
 - **W / A / S / D** hoặc **Phím mũi tên**: Di chuyển 8 hướng (phép thuật tự động kích hoạt)
 - **SPACE**: **Dash** lướt nhanh kèm bóng mờ (afterimage) & bất tử ngắn (`3s` cooldown)
 - **Q**: **Class Ultimate** — tung chiêu cuối riêng của từng Class khi thanh **Fury** đạt `100%`
-- **1 / 2 / 3** hoặc **Click chuột**: Chọn Class ở Menu, hoặc chọn 1 trong 3 thẻ nâng cấp khi lên cấp (`LEVEL UP`)
-- **R** (trong `LEVEL UP`): **Reroll** đổi mới 3 thẻ nâng cấp với giá `10` Gold trong trận
-- **D** (ở Menu): Đổi chế độ độ khó (`Chuẩn` / `Ác Mộng` / `Vô Tận`)
-- **L** (ở Menu) hoặc Click nút góc phải: Chuyển đổi ngôn ngữ **Tiếng Việt / English** (tự lưu)
-- **T** (ở Menu): Đổi bản đồ đấu trường đã mở khóa (`Thánh Đường Hắc Diện` / `Hầm Mộ Băng Giá` / `Phế Tích Tro Tàn`)
-- **S** (ở Menu): Mở **Arcane Shop** nâng cấp chỉ số vĩnh viễn và mở khóa bản đồ mới bằng Vàng
-- **C** (ở Menu): Tiếp tục ván chơi đã lưu dở (`Continue Run` — Memento Pattern)
-- **V**: Bật / tắt âm thanh tổng hợp (`SFX ON / OFF`)
-- **ESC** hoặc **P**: Tạm dừng (`PAUSED`) — bên trong có **`[K]` Save & Quit** để lưu ván chơi dở
-- **ENTER / R / M**: Bắt đầu, chơi lại, hoặc về màn hình chính
 
-## Tính năng nổi bật (v2.0 *Crimson Eclipse*)
+### Chế độ 2 Người cùng bàn phím (2P Local Co-op — bật bằng `[P]` ở Menu)
+- **Người chơi 1 (P1)**: **W / A / S / D** di chuyển • **SPACE** Dash • **Q** Tuyệt chiêu
+- **Người chơi 2 (P2)**: **Phím mũi tên** di chuyển • **SHIFT** Dash • **`/`** (hoặc **M**) Tuyệt chiêu
+- **Cứu đồng đội**: Khi 1 người gục xuống, người còn lại đứng vào vòng tròn vàng `2.5s` để hồi sinh đồng đội ở mức `50% HP`!
+
+### Phím tắt Menu & Hệ thống
+- **1 / 2 / 3 / 4** hoặc **Click chuột**: Chọn 1 trong 4 Hero ở Menu, hoặc chọn thẻ nâng cấp / gộp vũ khí khi lên cấp (`LEVEL UP`)
+- **R** (trong `LEVEL UP`): **Reroll** đổi mới 3 thẻ nâng cấp với giá `10` Gold trong trận
+- **K** (ở Menu): Đổi **Skin nhân vật** đã mở khóa
+- **P** (ở Menu): Chuyển **1P Solo / 2P Local Co-op**
+- **D** (ở Menu): Đổi chế độ chơi (**Chuẩn** / **Ác Mộng** / **Vô Tận** / **Săn Boss**)
+- **T** (ở Menu): Đổi bản đồ đấu trường đã mở khóa (`Thánh Đường Hắc Diện` / `Hầm Mộ Băng Giá` / `Phế Tích Tro Tàn`)
+- **L** (ở Menu) hoặc trong Cài đặt: Chuyển đổi ngôn ngữ **Tiếng Việt / English** (tự lưu)
+- **S** (ở Menu): Mở **Cửa Hàng Ma Pháp** (6 Phúc lợi vĩnh viễn + 2 Bản đồ + Hero bí ẩn `Shadow Reaper`)
+- **B** (ở Menu): Mở **Sổ Tay Quái Vật (Bestiary)**
+- **A** (ở Menu): Mở **Thành Tựu & Mở Khóa (Achievements)**
+- **O** (ở Menu hoặc khi Pause): Mở **Cài Đặt (Settings)** — âm lượng SFX/BGM riêng, rung màn hình, hiện số sát thương, ngôn ngữ
+- **C** (ở Menu): Tiếp tục ván chơi đã lưu dở (`Continue Run` — Memento Pattern)
+- **V**: Bật / tắt nhanh âm thanh
+- **ESC** hoặc **P** (trong trận): Tạm dừng (`PAUSED`) — có **`[O]` Cài đặt** và **`[K]` Lưu & Thoát**
+
+## Tính năng nổi bật (v3.0 *Eclipse Reforged*)
 Mọi thông số gameplay nằm hoàn toàn trong [`src/main/resources/config/game.properties`](src/main/resources/config/game.properties), đọc qua `GameConfig`:
 
-- **3 Chế độ độ khó (`DifficultyMode`)**:
-  - **Standard**: Cân bằng lại theo chuẩn v2.0 (sinh tồn `05:00` + hạ Boss Golem 3 Phase).
-  - **Nightmare**: Quái `1.5x HP`, `1.25x Speed`, `1.35x Damage`, `+25%` tốc độ sinh quái (`+50% Gold`).
-  - **Endless Surge**: Không giới hạn thời gian — quái và Boss Golem lặp lại leo thang vô hạn (`+35% Gold`).
-- **Combat Frenzy (`D → C → B → A → S`) & Class Ultimate (`[Q]`)**:
-  - Giết quái liên tiếp để leo hạng `D → S`, tăng tới `+25%` tốc độ đánh và `+60%` Gold/XP; bị trúng đòn sẽ rớt chuỗi về `D` (Fury vẫn được giữ).
-  - Thanh **Fury** đầy `100%` kích hoạt `[Q]` riêng cho mỗi Class: **Arcanist** (*Arcane Supernova* nổ & đóng băng), **Blade Dancer** (*Phantom Tempest* lốc xoáy bất tử 3.5s), **Storm Caller** (*Judgment Skyfall* giáng 12 tia sét gây choáng).
-- **6 Vũ khí đa hình + Tiến hóa (Weapon Evolution) — Giới hạn tối đa 4 ô vũ khí**:
-  - **Magic Bolt** + *Empower* → **Void Ray** (3 tia tím xuyên thấu gây cháy *Burn*).
-  - **Orbit Blades** + *Swift Boots* → **Tempest Ring** (7 lưỡi kiếm băng làm chậm *Slow*).
-  - **Chain Lightning** + *Rune Magnet* → **Thunderstorm** (sét vàng 9 lần nhảy gây choáng *Stun*).
-  - **Runic Chakram** (boomerang bay xuyên hai lượt) + *Swift Boots* → **Blood Moon Glaive** (3 đại đao kéo quái vào tâm & thiêu đốt).
-  - **Inferno Meteor** (mưa thiên thạch để lại vùng dung nham `GroundZone.Kind.LAVA_POOL`) + *Empower* → **Cataclysm** (3 thiên thạch liên hoàn).
-  - **Frost Nova** (xung băng đóng băng `FreezeEffect`) + *Arcane Vitality* → **Absolute Zero** (*Ice Shatter* nổ mảnh băng lan khi quái bị đóng băng chết).
-- **8 Chủng loại quái, Tinh anh & Boss 3 Phase (`EnemyFactory`)**:
-  - Cơ bản & mới: **Slime**, **Bat** (theo đàn), **Shadow Charger** (bắn tia laser cảnh báo rồi húc `520 px/s`), **Volatile Wisp** (tự nổ AoE lan sát thương sang quái xung quanh), **Skull Mage** (bắn chùm 3 đạn lửa), **Iron Sentinel** (khiên định hướng giảm `50%` sát thương đạn từ phía trước).
-  - **Elite Champions**: Quái tinh anh vương miện vàng rơi rương *Supply Chest* khi bị hạ.
-  - **Mid-Boss `Crimson Lich`** (`90s`): Bắn xoáy ốc 6 cầu lửa xoay vòng + triệu hồi Bat, rơi rương thưởng khi chết.
-  - **Boss Golem 3 Phase** (`180s`): **Phase 1** (>65% HP) nhảy dậm *Seismic Leap*; **Phase 2** (30–65% HP) phóng **Magma Nova 8 hướng** + gọi *Volatile Wisp*; **Phase 3 Enraged** (≤30% HP) tốc độ cao, cooldown ngắn và **Magma Nova 12 hướng**.
-- **Wave Director & Cursed Challenge Altar (`CursedAltar`)**:
-  - Sự kiện theo chu kỳ: **Ring Ambush** mỗi `50s`, **Elite Champion** mỗi `45s`, **Sky Meteor Hazards** (`RED_HAZARD`) mỗi `16s`.
-  - **Cursed Altar** mỗi `65s`: đứng trong vòng tròn tím `3.0s` để triệu hồi Elite + đàn dơi và nhận ngay `+40 Gold` cùng `+1 Level`.
-- **Song ngữ Tiếng Việt / English (`I18n`, `Language`)**: Toàn bộ giao diện Menu, Shop, HUD, thẻ nâng cấp, vũ khí, thông báo chiến đấu và màn kết thúc hỗ trợ Tiếng Việt có dấu đầy đủ qua bundle UTF-8 (`messages_vi.properties` / `messages_en.properties`), chuyển trực tiếp bằng `[L]`.
+- **Gộp Binh Khí Huyền Thoại (Weapon Fusion — `FusionRecipe`, `WeaponFusion`, `FusionCore`)**:
+  - Hạ gục Trung Boss (`Crimson Lich`), Boss (`Boss Golem`) hoặc Quái Tinh Anh (`35%` tỉ lệ) để nhặt **Lõi Dung Hợp (`FusionCore`)**.
+  - Khi sở hữu **2 vũ khí đã tiến hóa đúng cặp + 1 Lõi Dung Hợp**, thẻ **GỘP THẦN KHÍ (`LEGENDARY FUSION!`)** xuất hiện ưu tiên khi lên cấp (hoặc tự gộp khi mở Rương), thay thế 2 vũ khí bằng **1 Thần Khí Huyền Thoại** và **giải phóng 1 ô vũ khí trống**:
+    1. **Void Ray** + **Thunderstorm** + 1 Lõi → **Astral Oblivion (Tinh Tú Diệt Vong)**: 5 tia hư không xuyên thấu + bão sét 12 mục tiêu.
+    2. **Tempest Ring** + **Absolute Zero** + 1 Lõi → **Glacial Maelstrom (Bão Tố Hàn Băng)**: 8 lưỡi kiếm băng xoay quanh + xung đóng băng kích nổ *Ice Shatter*.
+    3. **Blood Moon Glaive** + **Cataclysm** + 1 Lõi → **Solar Eclipse (Nhật Thực Thiêu Đốt)**: 4 đại đao nhật thực quay đầu + thiên thạch đôi dung nham.
+- **Giao diện Pixel Art thủ công đồng bộ (`PixelUi`)**:
+  - Thiết kế lại toàn bộ 10 màn hình (Menu, Shop, Settings, Bestiary, Achievements, HUD, Level Up, Pause, Victory, Game Over) bằng khung đá 9-slice vuông vắn có đinh tán góc, nút nổi 3D, thanh đo chia vạch sắc nét và font monospace pixel hỗ trợ Tiếng Việt có dấu đầy đủ — loại bỏ hoàn toàn gradient bóng và đèn neon kiểu AI.
+- **4 Chế độ chơi (`DifficultyMode`) + 2P Local Co-op**:
+  - **Standard (Chuẩn)**: Sinh tồn `05:00` + hạ Boss Golem 3 Phase.
+  - **Nightmare (Ác Mộng)**: Quái `1.5x HP`, `1.25x Speed`, `1.35x Damage`, `+25%` tốc độ sinh quái (`+50% Gold`).
+  - **Endless Surge (Vô Tận)**: Không giới hạn thời gian — quái và Boss leo thang vô hạn (`+35% Gold`).
+  - **Boss Rush (Săn Boss)**: 5 đợt Boss liên hoàn (Lich → Golem → Đôi Lich + Tinh Anh → Golem + Lich → Siêu Golem + 2 Hộ vệ Affix) với phần thưởng nghỉ giữa đợt gồm `FusionCore`, Rương báu, hồi `35% HP` và `+2 Cấp` (`+80% Gold`).
+  - **2P Local Co-op**: Chơi 2 người cùng bàn phím với camera theo trung điểm, ràng buộc màn hình thông minh, tự nâng cấp trang bị cho P2 và cơ chế hồi sinh đồng đội `2.5s`.
+- **Quái leo thang theo thời gian & 5 Thuộc Tính Tinh Anh (`EliteAffix`)**:
+  - Quái tăng dần cả **Máu (bậc hai)**, **Tốc độ** (`+4%/phút`, trần `+35%`) và **Sát thương** (`+10%/phút`).
+  - Mỗi Quái Tinh Anh mang 1 trong 5 thuộc tính chiến thuật: **SWIFT** (+40% tốc), **VAMPIRIC** (hút máu khi đánh trúng), **EXPLOSIVE** (nổ AoE khi chết), **FROSTBOUND** (kháng làm chậm + bắn 4 mảnh băng khi chết), **TELEPORTER** (dịch chuyển áp sát mỗi `4.5s`).
+- **Cửa Hàng Mở Rộng, Phượng Hoàng Tái Sinh, 4 Hero & 5 Skin (`MetaProgression`, `HeroSkin`, `Achievement`)**:
+  - 6 Phúc lợi vĩnh viễn: `Arcane Vitality`, `Windstride`, `Spell Mastery`, `Scholar's Greed`, **Phoenix Revival** (hồi sinh ở `60% HP` + `2.5s` bất tử + nổ đẩy lùi quái) và **Rune Armor** (giảm sát thương cố định mỗi đòn).
+  - **4 Hero**: `Arcanist`, `Blade Dancer`, `Storm Caller` và Hero thứ 4 mở khóa **Shadow Reaper (Tử Thần Bóng Tối)** (khởi đầu với `Runic Chakram`, chiêu cuối *Eclipse Slash* chém 340px + hồi `15% HP`, mở bằng thắng Ác Mộng hoặc mua `300G` trong Shop).
+  - **8 Thành tựu** thưởng Vàng, 4 **Hero Skin** đổi bảng màu sắc nét (`Shadow Robe`, `Crimson Eclipse`, `Frostborn`, `Golden Archmage`) và `Shadow Reaper`, có thông báo toast trực tiếp trong trận.
+- **Sổ Tay Quái Vật (Bestiary), Thống Kê Sát Thương (`RunStats`) & Cài Đặt (`GameSettings`)**:
+  - Sổ tay lưu số lượng tiêu diệt trọn đời của cả 8 chủng loại quái/Boss kèm sprite động, chỉ số và bóng mờ `???` khi chưa gặp.
+  - Màn hình Victory / Game Over hiển thị **Biểu đồ thanh sát thương theo từng vũ khí** (kèm icon, tổng sát thương và `%` đóng góp).
+  - Màn hình Cài đặt (`[O]` ở Menu hoặc khi Pause) lưu cấu hình SFX/BGM độc lập, Rung màn hình, Hiện số sát thương và Ngôn ngữ.
 - **Bộ Asset Pixel Art & Âm thanh hoàn chỉnh (Phần 1 → 6)**:
-  - **Nhân vật & Quái vật (`CharacterSpriteBank`, `EnemySpriteBank`)**: 3 Hero `48×48` (Idle + Walk + Dash ghosts), 8 Quái vật/Boss (`Slime`, `Bat`, `ShadowCharger`, `VolatileWisp`, `SkullMage`, `IronSentinel`, `CrimsonLich`, `BossGolem`) kèm vương miện Tinh Anh `16×16`.
-  - **Vũ khí, Đạn & Phép thuật (`FxSpriteBank`)**: 12 spritesheet pixel art cho *Magic Bolt*, *Void Ray*, *Orbit Blades*, *Tempest Ring*, *Chain Lightning*, *Runic Chakram*, *Blood Moon Glaive*, *Inferno Meteor*, *Lava Pool*, *Frost Nova*, *Ice Crystal*, *Enemy Ember*.
-  - **Bản đồ, Tế đàn, Vật phẩm & UI (`WorldSpriteBank`, `UiIconBank`)**: Gạch nền seamless `80×80` + cột đá `68×68` cho cả 3 bản đồ, Tế Đàn Nguyền Rủa `64×64` (4 frame), 3 cấp Ngọc XP `16×16`, Rương `36×36`, Nam châm `24×24`, Đồng vàng `16×16` và toàn bộ 15 icon UI `32×32` (vũ khí, bị động, cửa hàng).
-  - **Âm thanh PCM 16-bit WAV (`SoundManager`)**: 13 hiệu ứng SFX `.wav` thực (`44.1 kHz`) kết hợp 2 bản nhạc nền loop liền mạch (`bgm_battle.wav` tự chuyển sang `bgm_boss.wav` khi đụng Trung Boss / Boss), hỗ trợ fallback bộ tổng hợp nếu thiết bị không có mixer.
-  - **Hiệu năng 75+ FPS**: Tối ưu VRAM surface & `1:1` direct blit (`--bench`: `13.17 ms / frame` — **`75.9 FPS`** với 220 quái hỗn hợp + lava + hazard + chakram).
+  - Đầy đủ spritesheet nhân vật, 8 quái/Boss, 12 hiệu ứng phép thuật, gạch nền/cột đá 3 bản đồ, Tế Đàn, vật phẩm, 15 icon UI và 15 file âm thanh PCM 16-bit WAV (`13 SFX` + `2 BGM` loop).
+  - **Hiệu năng > 60 FPS**: `--bench` đạt **`15.87 ms / frame` (`63.0 FPS`)** với 220 quái hỗn hợp + 400 hạt + dung nham + hazard + chakram.
 
 ## Kiến trúc OOP
 Xem sơ đồ lớp chi tiết và bảng ánh xạ nguyên lý OOP / Design Patterns tại [`docs/uml-class-diagram.md`](docs/uml-class-diagram.md).
 
-- **4 trụ cột OOP**: `Entity` / `Enemy` / `Weapon` / `WorldPickup` / `EndState` (Kế thừa & Trừu tượng), `List<Enemy>` / `List<Weapon>` / `List<StatusEffect>` / `List<GroundZone>` / `GameState` (Đa hình), `Player` / `Enemy` / `ExperienceSystem` / `FrenzySystem` / `MetaProgression` (Đóng gói).
-- **Design Patterns**: Factory (`EnemyFactory`), State (`StateManager`), Strategy/Decorator (`Upgrade`, `StatusEffect`, `DifficultyMode`), Observer (`EventBus`), Memento (`RunSnapshot`, `SaveManager`), Bridge (`GameRenderer` / `SwingGraphicsRenderer`), Object Pool (`ParticleSystem`, `SpatialGrid`), Dependency Injection.
-
-## Kiểm thử (`src/test/java/com/arcane/`) — 16 bộ test JUnit 5 (37 test cases)
+## Kiểm thử (`src/test/java/com/arcane/`) — 20 bộ test JUnit 5 (48 test cases)
 - `ExperienceSystemTest`: công thức `5 + 4n`, cộng dồn XP thừa qua nhiều cấp.
 - `UpgradePoolTest`: rút 3 thẻ không trùng, loại bỏ vũ khí đạt cấp tối đa & giới hạn 4 ô vũ khí, tất định theo seed.
 - `CollisionTest`: va chạm hình tròn (`CollisionMath`) và truy vấn `SpatialGrid` qua biên ô.
@@ -91,8 +100,12 @@ Xem sơ đồ lớp chi tiết và bảng ánh xạ nguyên lý OOP / Design Pat
 - `DashAndObstacleTest`: lướt Dash (tốc độ, i-frames, cooldown) và cột đá đẩy thực thể + chặn đạn quái.
 - `MetaProgressionTest`: mua nâng cấp, mở khóa map, kiểm tra giới hạn cấp & lưu/đọc file.
 - `SaveRestoreTest`: lưu và khôi phục snapshot Memento (`RunSnapshot` / `SaveManager`) gồm cả `DifficultyMode`.
-- `FrenzyAndUltimateTest`: leo hạng Frenzy `D → S`, rớt streak khi dính đòn, decay theo thời gian và chiêu cuối `[Q]` cho cả 3 Class.
+- `FrenzyAndUltimateTest`: leo hạng Frenzy `D → S`, rớt streak khi dính đòn, decay theo thời gian và chiêu cuối `[Q]`.
 - `NewWeaponsTest`: boomerang `RunicChakram` 2 chiều, vũng dung nham `InfernoMeteor` + cháy, `FrostNova` đóng băng & `Absolute Zero` nổ mảnh băng.
 - `V2EnemiesAndBossTest`: laser húc `ShadowCharger`, nổ dây chuyền `VolatileWisp`, khiên định hướng `IronSentinel`, xoáy 6 cầu `CrimsonLich` và 3 Phase `BossGolem`.
 - `DifficultyAndAltarTest`: hệ số `NIGHTMARE`, bất tử thời gian của `ENDLESS`, nghi lễ `CursedAltar` và `[R]` Reroll trong `LevelUpState`.
-- `LocalizationAndAssetsTest`: tải đầy đủ toàn bộ asset Phần 1–6 (Hero, Enemy/Boss, FX, Bản đồ/Vật phẩm, 15 UI Icon, 15 file WAV âm thanh), chuyển ngữ `EN ↔ VI` UTF-8 và lưu tùy chọn qua phím `[L]`.
+- `LocalizationAndAssetsTest`: tải đầy đủ bộ asset Phần 1–6 (Hero, Enemy/Boss, FX, Bản đồ/Vật phẩm, 15 UI Icon, 15 file WAV âm thanh), chuyển ngữ `EN ↔ VI` UTF-8 và lưu tùy chọn qua phím `[L]`.
+- `FusionAndLegendaryTest`: nhặt `FusionCore`, điều kiện gộp 2 vũ khí tiến hóa + ưu tiên thẻ `WeaponFusion`, giải phóng 1 ô vũ khí và chiến đấu của cả 3 Thần Khí (`AstralOblivion`, `GlacialMaelstrom`, `SolarEclipse`).
+- `CoopAndBossRushTest`: 2P Local Co-op hồi sinh đồng đội sau `2.5s`, chỉ thua khi cả 2 gục; 5 đợt `BOSS_RUSH` kèm thưởng nghỉ `FusionCore` và thắng ở Đợt 5.
+- `EliteAffixAndReviveTest`: tốc độ/sát thương quái tăng theo thời gian (có trần tốc độ), 5 `EliteAffix` (`SWIFT`, `VAMPIRIC`, `EXPLOSIVE`, `FROSTBOUND`, `TELEPORTER`), `Rune Armor` giảm sát thương và `Phoenix Revival` hồi sinh 60% HP + nổ đẩy lùi.
+- `SettingsBestiaryAchievementsTest`: lưu/đọc `GameSettings` (SFX/BGM/Shake/DamageNumbers), sắp xếp biểu đồ `RunStats`, lưu số hạ quái `Bestiary`, mở khóa `Achievement` + `HeroSkin` + `SHADOW_REAPER` và chiêu cuối *Eclipse Slash*.

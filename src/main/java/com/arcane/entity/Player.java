@@ -4,7 +4,9 @@ import com.arcane.core.GameConfig;
 import com.arcane.core.World;
 import com.arcane.fx.CharacterSpriteBank;
 import com.arcane.fx.GlowCache;
+import com.arcane.fx.HeroSkin;
 import com.arcane.fx.Palette;
+import com.arcane.fx.PixelUi;
 import com.arcane.system.MetaProgression;
 import com.arcane.weapon.Weapon;
 
@@ -37,6 +39,8 @@ public final class Player extends Entity implements Damageable {
     }
 
     private final CharacterClass characterClass;
+    private final int playerIndex;
+    private final HeroSkin skin;
     private final float iframes;
     private final float dashSpeed;
     private final float dashDuration;
@@ -45,6 +49,11 @@ public final class Player extends Entity implements Damageable {
 
     private int hp;
     private int maxHp;
+    private int armor;
+    private int revivesRemaining;
+    private int fusionCores;
+    private int fusionsCrafted;
+    private float coopReviveProgress;
     private float speed;
     private float magnet;
     private float damageMultiplier = 1f;
@@ -68,16 +77,26 @@ public final class Player extends Entity implements Damageable {
 
     /** Backwards-compatible default constructor (Arcanist without meta bonuses). */
     public Player(GameConfig cfg, float x, float y) {
-        this(cfg, CharacterClass.ARCANIST, MetaProgression.inMemory(), x, y);
+        this(cfg, CharacterClass.ARCANIST, MetaProgression.inMemory(), x, y, 1, HeroSkin.DEFAULT);
     }
 
     /** Creates the player at (x, y) using {@code cls} stats plus {@code meta} upgrades. */
     public Player(GameConfig cfg, CharacterClass cls, MetaProgression meta, float x, float y) {
+        this(cfg, cls, meta, x, y, 1, meta != null ? meta.selectedSkin() : HeroSkin.DEFAULT);
+    }
+
+    /** Full constructor supporting P1/P2 co-op index and unlockable HeroSkin. */
+    public Player(GameConfig cfg, CharacterClass cls, MetaProgression meta, float x, float y,
+                  int playerIndex, HeroSkin skin) {
         super(x, y, cfg.f("player.radius"));
         this.characterClass = cls;
+        this.playerIndex = playerIndex;
+        this.skin = skin != null ? skin : HeroSkin.DEFAULT;
         String pfx = cls.configPrefix();
         this.maxHp = cfg.i(pfx + ".hp") + meta.hpBonus(cfg);
         this.hp = maxHp;
+        this.armor = meta.armorBonus(cfg);
+        this.revivesRemaining = meta.revivesBonus(cfg);
         this.speed = cfg.f(pfx + ".speed") * meta.speedMultiplier(cfg);
         this.damageMultiplier = cfg.f(pfx + ".damage") + meta.damageBonus(cfg);
         this.magnet = cfg.f(pfx + ".magnet");
@@ -139,6 +158,9 @@ public final class Player extends Entity implements Damageable {
     @Override
     public void update(float dt, World world) {
         anim += dt;
+        if (hp <= 0) {
+            return;
+        }
         if (invulnerable > 0f) {
             invulnerable = Math.max(0f, invulnerable - dt);
         }
@@ -154,7 +176,7 @@ public final class Player extends Entity implements Damageable {
                 world.queryEnemies(pos.x, pos.y, 125f, hit);
                 int dmg = Math.max(10, Math.round(24 * damageMultiplier));
                 for (int i = 0; i < hit.size(); i++) {
-                    world.hurtEnemy(hit.get(i), dmg, 0f, 0f, true);
+                    world.hurtEnemy(hit.get(i), dmg, 0f, 0f, true, "ultimate");
                 }
             }
         }
@@ -198,6 +220,9 @@ public final class Player extends Entity implements Damageable {
 
     /** Updates every owned weapon scaled by Frenzy attack speed. */
     public void updateWeapons(float dt, World world) {
+        if (hp <= 0) {
+            return;
+        }
         float weaponDt = dt * world.frenzy().attackSpeedMultiplier();
         for (int i = 0; i < weapons.size(); i++) {
             weapons.get(i).update(weaponDt, this, world);
@@ -209,8 +234,93 @@ public final class Player extends Entity implements Damageable {
         if (invulnerable > 0f || hp <= 0) {
             return;
         }
-        hp = Math.max(0, hp - amount);
+        int mitigated = Math.max(1, amount - armor);
+        hp = Math.max(0, hp - mitigated);
         invulnerable = iframes;
+    }
+
+    /** Consumes 1 Phoenix Revive token if HP hit 0, restoring 60% max HP and 2.5s i-frames. */
+    public boolean tryPhoenixRevive() {
+        if (hp > 0 || revivesRemaining <= 0) {
+            return false;
+        }
+        revivesRemaining--;
+        hp = Math.max(1, Math.round(maxHp * 0.60f));
+        invulnerable = 2.5f;
+        coopReviveProgress = 0f;
+        return true;
+    }
+
+    /** Revives a downed Co-op teammate at 50% max HP with 2.0s invulnerability. */
+    public void reviveFromCoop() {
+        hp = Math.max(1, Math.round(maxHp * 0.50f));
+        invulnerable = 2.0f;
+        coopReviveProgress = 0f;
+    }
+
+    public boolean advanceCoopRevive(float dt) {
+        if (hp > 0) {
+            coopReviveProgress = 0f;
+            return false;
+        }
+        coopReviveProgress += dt;
+        if (coopReviveProgress >= 2.5f) {
+            reviveFromCoop();
+            return true;
+        }
+        return false;
+    }
+
+    public void decayCoopRevive(float dt) {
+        coopReviveProgress = Math.max(0f, coopReviveProgress - dt * 0.5f);
+    }
+
+    public float coopReviveRatio() {
+        return Math.max(0f, Math.min(1f, coopReviveProgress / 2.5f));
+    }
+
+    public int revivesRemaining() {
+        return revivesRemaining;
+    }
+
+    public void addRevive(int count) {
+        revivesRemaining = Math.max(0, revivesRemaining + count);
+    }
+
+    public int armor() {
+        return armor;
+    }
+
+    public int fusionCores() {
+        return fusionCores;
+    }
+
+    public void addFusionCore() {
+        fusionCores++;
+    }
+
+    public boolean consumeFusionCore() {
+        if (fusionCores <= 0) {
+            return false;
+        }
+        fusionCores--;
+        return true;
+    }
+
+    public void recordFusionCrafted() {
+        fusionsCrafted++;
+    }
+
+    public int fusionsCrafted() {
+        return fusionsCrafted;
+    }
+
+    public int playerIndex() {
+        return playerIndex;
+    }
+
+    public HeroSkin skin() {
+        return skin;
     }
 
     @Override
@@ -297,6 +407,11 @@ public final class Player extends Entity implements Damageable {
         weapons.add(weapon);
     }
 
+    /** Removes an owned weapon by id (used by Legendary Fusion). */
+    public boolean removeWeapon(String id) {
+        return weapons.removeIf(w -> w.id().equals(id));
+    }
+
     /** The owned weapon with this id, or null. */
     public Weapon findWeapon(String id) {
         for (Weapon w : weapons) {
@@ -362,6 +477,27 @@ public final class Player extends Entity implements Damageable {
 
     @Override
     public void render(Graphics2D g) {
+        // Downed co-op partner visual state (translucent + golden revive circle)
+        if (hp <= 0) {
+            Composite old = g.getComposite();
+            g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.45f));
+            var sprite = CharacterSpriteBank.frame(characterClass, skin, 0, facing);
+            if (sprite != null) {
+                CharacterSpriteBank.drawSprite(g, sprite, pos.x, pos.y - 4f,
+                        CharacterSpriteBank.FRAME_SIZE, facing);
+            }
+            g.setComposite(old);
+            int r = 46;
+            g.setColor(PixelUi.GOLD);
+            g.setStroke(new BasicStroke(2f));
+            g.drawOval(Math.round(pos.x) - r, Math.round(pos.y) - r, r * 2, r * 2);
+            if (coopReviveProgress > 0f) {
+                PixelUi.drawBar(g, Math.round(pos.x) - 24, Math.round(pos.y) - 34, 48, 8,
+                        coopReviveRatio(), PixelUi.JADE, PixelUi.PANEL_INSET, 0);
+            }
+            return;
+        }
+
         boolean hasSprite = CharacterSpriteBank.hasSprites(characterClass);
 
         // Render dash afterimages first
@@ -371,7 +507,7 @@ public final class Player extends Entity implements Damageable {
             float alpha = Math.max(0f, (ai.life / ai.maxLife) * 0.55f);
             g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, alpha));
             if (hasSprite) {
-                var ghost = CharacterSpriteBank.ghostFrame(characterClass, ai.frameIdx, ai.facing);
+                var ghost = CharacterSpriteBank.ghostFrame(characterClass, skin, ai.frameIdx, ai.facing);
                 if (ghost != null) {
                     CharacterSpriteBank.drawSprite(g, ghost, ai.x, ai.y - 4f,
                             CharacterSpriteBank.FRAME_SIZE, ai.facing);
@@ -388,13 +524,12 @@ public final class Player extends Entity implements Damageable {
         }
         boolean moving = moveX != 0f || moveY != 0f || isDashing();
 
-        GlowCache.draw(g, pos.x, pos.y - 4, characterClass.accent(), isDashing() ? 76 : 62, isDashing() ? 0.85f : 0.55f);
         g.setColor(Palette.SHADOW);
         g.fill(new Ellipse2D.Float(pos.x - 14, pos.y + 13, 28, 9));
 
         if (hasSprite) {
             int idx = CharacterSpriteBank.frameIndex(moving, anim);
-            var sprite = CharacterSpriteBank.frame(characterClass, idx, facing);
+            var sprite = CharacterSpriteBank.frame(characterClass, skin, idx, facing);
             if (sprite != null) {
                 CharacterSpriteBank.drawSprite(g, sprite, pos.x, pos.y - 4f,
                         CharacterSpriteBank.FRAME_SIZE, facing);

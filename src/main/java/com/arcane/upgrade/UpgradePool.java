@@ -38,6 +38,13 @@ public final class UpgradePool {
 
     /** Rolls up to {@code count} distinct upgrade cards eligible for {@code player}. */
     public List<Upgrade> roll(Player player, Rng rng, int count) {
+        List<Upgrade> fusions = new ArrayList<>();
+        for (FusionRecipe recipe : FusionRecipe.values()) {
+            if (recipe.canFuse(player)) {
+                fusions.add(new WeaponFusion(recipe, cfg));
+            }
+        }
+
         List<Upgrade> candidates = new ArrayList<>();
         boolean canUnlockWeapon = player.weapons().size() < maxWeaponSlots;
 
@@ -98,6 +105,14 @@ public final class UpgradePool {
             Upgrade tmp = candidates.get(i);
             candidates.set(i, candidates.get(j));
             candidates.set(j, tmp);
+        }
+
+        // Prioritize Legendary Fusion cards at the front so earned fusions appear immediately
+        if (!fusions.isEmpty()) {
+            List<Upgrade> merged = new ArrayList<>(fusions.size() + candidates.size());
+            merged.addAll(fusions);
+            merged.addAll(candidates);
+            candidates = merged;
         }
 
         int n = Math.min(count, candidates.size());

@@ -6,6 +6,7 @@ import com.arcane.system.I18n;
 import com.arcane.weapon.ChainLightning;
 import com.arcane.weapon.MagicBolt;
 import com.arcane.weapon.OrbitBlades;
+import com.arcane.weapon.RunicChakram;
 import com.arcane.weapon.Weapon;
 
 import java.awt.Color;
@@ -41,6 +42,15 @@ public enum CharacterClass {
             new Color(0xff9f3b),
             new Color(0x6b2814),
             Palette.GOLD
+    ),
+    SHADOW_REAPER(
+            "Shadow Reaper",
+            "Fast eclipse assassin (+15% dmg). Starts with Runic Chakram.",
+            "class.shadow_reaper",
+            "runic_chakram",
+            new Color(0xc93b4b),
+            new Color(0x281024),
+            new Color(0xf08c3a)
     );
 
     private final String displayName;
@@ -90,11 +100,16 @@ public enum CharacterClass {
         return accent;
     }
 
+    public boolean isDefaultUnlocked() {
+        return this != SHADOW_REAPER;
+    }
+
     /** Creates this class's starter {@link Weapon} from {@code cfg}. */
     public Weapon createStarterWeapon(GameConfig cfg) {
         return switch (starterWeaponId) {
             case "orbit_blades" -> new OrbitBlades(cfg);
             case "chain_lightning" -> new ChainLightning(cfg);
+            case "runic_chakram" -> new RunicChakram(cfg);
             default -> new MagicBolt(cfg);
         };
     }

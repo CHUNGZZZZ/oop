@@ -56,7 +56,7 @@ public final class CollisionSystem {
                 }
                 p.registerHit(e);
                 world.hurtEnemyFromProjectile(e, p.damage(), p.x(), p.y(),
-                        p.dirX() * p.knockback(), p.dirY() * p.knockback());
+                        p.dirX() * p.knockback(), p.dirY() * p.knockback(), p.sourceWeaponId());
                 if (p.appliesBurn() && e.isAlive()) {
                     int tickDmg = Math.max(1, Math.round(burnDps * burnTick));
                     e.applyStatus(new BurnEffect(burnDuration, burnTick, tickDmg));
@@ -106,31 +106,40 @@ public final class CollisionSystem {
             }
         }
 
-        // 4. Stone pillars (Obstacles): push player & enemies out
-        Player player = world.player();
+        // 4. Stone pillars (Obstacles): push all active players & enemies out
+        List<Player> players = world.players();
         List<Obstacle> obstacles = world.obstacles();
         for (int i = 0; i < obstacles.size(); i++) {
             Obstacle ob = obstacles.get(i);
-            pushPlayerFromObstacle(player, ob);
+            for (int pIdx = 0; pIdx < players.size(); pIdx++) {
+                Player pl = players.get(pIdx);
+                if (!pl.isDead()) {
+                    pushPlayerFromObstacle(pl, ob);
+                }
+            }
             grid.query(ob.x(), ob.y(), ob.radius(), candidates);
             for (int j = 0; j < candidates.size(); j++) {
                 pushEnemyFromObstacle(candidates.get(j), ob);
             }
         }
 
-        // 5. Enemies vs player contact damage
-        if (!player.isDead() && !player.isInvulnerable()) {
-            grid.query(player.x(), player.y(), player.radius(), candidates);
-            for (int i = 0; i < candidates.size(); i++) {
-                Enemy e = candidates.get(i);
-                if (e.isAlive()) {
-                    world.damagePlayer(e.contactDamage());
-                    break;
+        // 5. Enemies vs players contact damage (triggers Vampiric elite heal)
+        for (int pIdx = 0; pIdx < players.size(); pIdx++) {
+            Player pl = players.get(pIdx);
+            if (!pl.isDead() && !pl.isInvulnerable()) {
+                grid.query(pl.x(), pl.y(), pl.radius(), candidates);
+                for (int i = 0; i < candidates.size(); i++) {
+                    Enemy e = candidates.get(i);
+                    if (e.isAlive()) {
+                        world.damagePlayer(pl, e.contactDamage());
+                        e.onHitPlayer(world);
+                        break;
+                    }
                 }
             }
         }
 
-        // 6. Enemy projectiles vs obstacles & player
+        // 6. Enemy projectiles vs obstacles & players
         List<EnemyProjectile> enemyProjectiles = world.enemyProjectiles();
         for (int i = 0; i < enemyProjectiles.size(); i++) {
             EnemyProjectile ep = enemyProjectiles.get(i);
@@ -146,35 +155,51 @@ public final class CollisionSystem {
                     break;
                 }
             }
-            if (!blocked && CollisionMath.circlesOverlap(
-                    ep.x(), ep.y(), ep.radius(), player.x(), player.y(), player.radius())) {
-                ep.kill();
-                world.damagePlayer(ep.damage());
+            if (!blocked) {
+                for (int pIdx = 0; pIdx < players.size(); pIdx++) {
+                    Player pl = players.get(pIdx);
+                    if (!pl.isDead() && CollisionMath.circlesOverlap(
+                            ep.x(), ep.y(), ep.radius(), pl.x(), pl.y(), pl.radius())) {
+                        ep.kill();
+                        world.damagePlayer(pl, ep.damage());
+                        break;
+                    }
+                }
             }
         }
 
-        // 7. XP gems vs player pickup
+        // 7. XP gems vs players pickup
         List<XpGem> gems = world.gems();
         for (int i = 0; i < gems.size(); i++) {
             XpGem gem = gems.get(i);
             if (!gem.isAlive()) {
                 continue;
             }
-            if (CollisionMath.circlesOverlap(gem.x(), gem.y(), gem.radius() + 6f, player.x(), player.y(), player.radius())) {
-                gem.kill();
-                world.collectXp(gem.value());
+            for (int pIdx = 0; pIdx < players.size(); pIdx++) {
+                Player pl = players.get(pIdx);
+                if (!pl.isDead() && CollisionMath.circlesOverlap(
+                        gem.x(), gem.y(), gem.radius() + 6f, pl.x(), pl.y(), pl.radius())) {
+                    gem.kill();
+                    world.collectXp(gem.value());
+                    break;
+                }
             }
         }
 
-        // 8. World pickups (SupplyChest, MagnetOrb) vs player
+        // 8. World pickups (SupplyChest, MagnetOrb, FusionCore) vs players
         List<WorldPickup> pickups = world.pickups();
         for (int i = 0; i < pickups.size(); i++) {
             WorldPickup pk = pickups.get(i);
             if (!pk.isAlive()) {
                 continue;
             }
-            if (CollisionMath.circlesOverlap(pk.x(), pk.y(), pk.radius(), player.x(), player.y(), player.radius())) {
-                pk.collect(world);
+            for (int pIdx = 0; pIdx < players.size(); pIdx++) {
+                Player pl = players.get(pIdx);
+                if (!pl.isDead() && CollisionMath.circlesOverlap(
+                        pk.x(), pk.y(), pk.radius(), pl.x(), pl.y(), pl.radius())) {
+                    pk.collect(world);
+                    break;
+                }
             }
         }
     }

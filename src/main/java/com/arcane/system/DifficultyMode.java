@@ -1,6 +1,7 @@
 package com.arcane.system;
 
 import com.arcane.fx.Palette;
+import com.arcane.fx.PixelUi;
 
 import java.awt.Color;
 import java.util.Locale;
@@ -24,6 +25,11 @@ public enum DifficultyMode {
             "Endless Surge",
             "No time cap — escalating chaos & Bosses forever (+35% Gold)",
             1.15f, 1.10f, 1.15f, 1.15f, 1.35f, true, Palette.GOLD
+    ),
+    BOSS_RUSH(
+            "Boss Rush",
+            "5 escalating Boss waves with Fusion Core & upgrades between fights (+60% Gold)",
+            1.15f, 1.08f, 1.15f, 0.25f, 1.60f, false, PixelUi.MYTHIC
     );
 
     private final String displayName;
@@ -79,6 +85,10 @@ public enum DifficultyMode {
 
     public boolean isEndless() {
         return endless;
+    }
+
+    public boolean isBossRush() {
+        return this == BOSS_RUSH;
     }
 
     public Color accent() {

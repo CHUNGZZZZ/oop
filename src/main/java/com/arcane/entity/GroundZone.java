@@ -29,16 +29,22 @@ public final class GroundZone extends Entity {
     private final Kind kind;
     private final int damage;
     private final float maxDuration;
+    private final String sourceWeaponId;
     private float remaining;
     private float tickTimer;
     private float anim;
     private final List<Enemy> hitBuffer = new ArrayList<>(16);
 
     public GroundZone(Kind kind, float x, float y, float radius, int damage, float duration) {
+        this(kind, x, y, radius, damage, duration, "inferno_meteor");
+    }
+
+    public GroundZone(Kind kind, float x, float y, float radius, int damage, float duration, String sourceWeaponId) {
         super(x, y, radius);
         this.kind = kind;
         this.damage = Math.max(1, damage);
         this.maxDuration = Math.max(0.1f, duration);
+        this.sourceWeaponId = sourceWeaponId != null ? sourceWeaponId : "inferno_meteor";
         this.remaining = this.maxDuration;
         this.tickTimer = 0.25f;
     }
@@ -55,7 +61,7 @@ public final class GroundZone extends Entity {
                 for (int i = 0; i < hitBuffer.size(); i++) {
                     Enemy e = hitBuffer.get(i);
                     if (e.isAlive()) {
-                        world.hurtEnemy(e, damage, 0f, 0f, false);
+                        world.hurtEnemy(e, damage, 0f, 0f, false, sourceWeaponId);
                         e.applyStatus(new BurnEffect(2.0f, 0.5f, Math.max(2, damage / 2)));
                     }
                 }
@@ -68,9 +74,12 @@ public final class GroundZone extends Entity {
                 kill();
                 world.playSound(SoundEffect.EXPLOSION);
                 world.particles().ring(pos.x, pos.y, Palette.HP_RED, 18, 190f, 4.5f, 0.35f);
-                Player p = world.player();
-                if (Vector2.dist(pos.x, pos.y, p.x(), p.y()) <= radius + p.radius() * 0.6f) {
-                    world.damagePlayer(damage);
+                var players = world.players();
+                for (int i = 0; i < players.size(); i++) {
+                    Player p = players.get(i);
+                    if (!p.isDead() && Vector2.dist(pos.x, pos.y, p.x(), p.y()) <= radius + p.radius() * 0.6f) {
+                        world.damagePlayer(p, damage);
+                    }
                 }
             }
         }

@@ -53,7 +53,7 @@ public final class IronSentinel extends Enemy {
 
     @Override
     protected void behave(float dt, World world) {
-        Player p = world.player();
+        Player p = world.nearestLivingPlayer(pos.x, pos.y);
         float dx = p.x() - pos.x;
         float dy = p.y() - pos.y;
         float d = (float) Math.hypot(dx, dy);

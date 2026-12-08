@@ -1,6 +1,6 @@
 # Sơ đồ lớp OOP — Arcane Survivors
 
-Tài liệu tổng hợp kiến trúc hướng đối tượng (OOP) và các Design Patterns áp dụng trong dự án **Arcane Survivors v2.0 (*Crimson Eclipse*)** (Java 17 + Swing + Maven).
+Tài liệu tổng hợp kiến trúc hướng đối tượng (OOP) và các Design Patterns áp dụng trong dự án **Arcane Survivors v3.0 (*Eclipse Reforged*)** (Java 17 + Swing + Maven).
 
 ## 1. Sơ đồ lớp đầy đủ (Mermaid Class Diagram)
 
@@ -23,11 +23,16 @@ classDiagram
         -MetaProgression meta
         -SaveManager saves
         -SoundManager sound
+        -GameSettings settings
         -GameRenderer renderer
         -StateManager states
         -UpgradePool upgradePool
         +startNewRun(long seed) PlayingState
+        +startNewRun(long seed, CharacterClass, ArenaTheme, DifficultyMode, boolean coop) PlayingState
         +continueSavedRun() PlayingState
+        +showSettings(GameState returnTo)
+        +showBestiary()
+        +showAchievements()
         +update(float dt)
         +render(Graphics2D g)
     }
@@ -42,9 +47,13 @@ classDiagram
     }
     class World {
         -Player player
+        -Player player2
+        -List~Player~ players
         -ArenaTheme theme
         -DifficultyMode difficulty
         -FrenzySystem frenzy
+        -GameSettings settings
+        -RunStats runStats
         -List~Obstacle~ obstacles
         -List~GroundZone~ groundZones
         -List~CursedAltar~ altars
@@ -56,11 +65,13 @@ classDiagram
         -ParticleSystem particles
         -EventBus events
         +update(float dt)
-        +triggerClassUltimate() boolean
-        +spendRunGold(int cost) boolean
+        +triggerClassUltimate(Player actor) boolean
+        +collectFusionCore(float x, float y)
+        +grantBossRushIntermission(int clearedWave)
+        +unlockAchievement(Achievement ach)
+        +nearestLivingPlayer(float x, float y) Player
         +createSnapshot() RunSnapshot
         +restoreSnapshot(RunSnapshot snap)
-        +magnetizeAllGems()
     }
     class GameConfig {
         -Properties props
@@ -87,22 +98,38 @@ classDiagram
     }
     class Player {
         -CharacterClass characterClass
+        -HeroSkin skin
+        -int playerIndex
         -int hp
         -int maxHp
-        -float speed
+        -int armor
+        -int revivesRemaining
+        -int fusionCores
         -List~Weapon~ weapons
         -Set~String~ passives
         +tryDash() boolean
-        +update(float dt, World world)
+        +tryPhoenixRevive() boolean
+        +advanceCoopRevive(float dt) boolean
         +takeDamage(int amount)
         +addWeapon(Weapon w)
+        +removeWeapon(String id) boolean
     }
     class CharacterClass {
         <<enumeration>>
         ARCANIST
         BLADE_DANCER
         STORM_CALLER
+        SHADOW_REAPER
         +createStarterWeapon(GameConfig cfg) Weapon
+        +isDefaultUnlocked() boolean
+    }
+    class HeroSkin {
+        <<enumeration>>
+        DEFAULT
+        SHADOW_ROBE
+        CRIMSON_ECLIPSE
+        FROSTBORN
+        GOLDEN_ARCHMAGE
     }
     class Obstacle
     class WorldPickup {
@@ -111,10 +138,12 @@ classDiagram
     }
     class SupplyChest
     class MagnetOrb
+    class FusionCore
     class Projectile {
         -int damage
         -int pierce
         -boolean appliesBurn
+        -String sourceWeaponId
     }
     class EnemyProjectile
     class XpGem {
@@ -133,14 +162,27 @@ classDiagram
     class StunEffect
     class FreezeEffect
 
-    %% === Enemy Hierarchy & Factory ===
+    %% === Enemy Hierarchy, Affixes & Factory ===
+    class EliteAffix {
+        <<enumeration>>
+        NONE
+        SWIFT
+        VAMPIRIC
+        EXPLOSIVE
+        FROSTBOUND
+        TELEPORTER
+        +randomAffix(Rng rng)$ EliteAffix
+    }
     class Enemy {
         <<abstract>>
         #EnemyType type
         #int hp
         #float speed
-        -boolean elite
+        #boolean elite
+        #EliteAffix affix
         -List~StatusEffect~ statuses
+        +makeElite(float hpMult, float dmgMult, EliteAffix affix)
+        +onHitPlayer(World world)
         +takeDamage(int amount)
         +takeProjectileDamage(int amt, float srcX, float srcY, World w)
         #filterDamage(int amt, boolean proj, float sx, float sy) int
@@ -160,12 +202,13 @@ classDiagram
         +create(EnemyType type, float x, float y, float hpMult, float spdMult, float dmgMult) Enemy
     }
 
-    %% === Weapon Hierarchy & Evolution ===
+    %% === Weapon Hierarchy, Evolution & Legendary Fusion ===
     class Weapon {
         <<abstract>>
         #int level
         #boolean evolved
         +evolve()
+        +isLegendary() boolean
         +requiredPassiveId()* String
         +evolvedName()* String
         +update(float dt, Player owner, World world)*
@@ -177,6 +220,17 @@ classDiagram
     class RunicChakram
     class InfernoMeteor
     class FrostNova
+    class AstralOblivion
+    class GlacialMaelstrom
+    class SolarEclipse
+    class FusionRecipe {
+        <<enumeration>>
+        ASTRAL_OBLIVION
+        GLACIAL_MAELSTROM
+        SOLAR_ECLIPSE
+        +canFuse(Player player) boolean
+        +applyFusion(Player player, GameConfig cfg) Weapon
+    }
     class ChakramProjectile
     class GroundZone
     class CursedAltar
@@ -185,6 +239,7 @@ classDiagram
         STANDARD
         NIGHTMARE
         ENDLESS
+        BOSS_RUSH
     }
     class FrenzySystem {
         +onKill(boolean eliteOrBoss)
@@ -203,6 +258,7 @@ classDiagram
     class WeaponUnlock
     class WeaponLevelUp
     class WeaponEvolution
+    class WeaponFusion
     class StatBoost
     class UpgradePool {
         +roll(Player player, Rng rng) List~Upgrade~
@@ -220,6 +276,9 @@ classDiagram
     }
     class MenuState
     class ShopState
+    class SettingsState
+    class BestiaryState
+    class AchievementsState
     class PlayingState
     class PausedState
     class LevelUpState
@@ -229,73 +288,72 @@ classDiagram
     class GameOverState
     class VictoryState
 
-    %% === Systems, Memento & Audio ===
+    %% === Systems, Memento, Pixel UI & Audio ===
     class EventBus {
         +subscribe(Class~T~, Listener~T~)
         +publish(T event)
     }
     class SoundManager {
         +play(SoundEffect effect)
+        +setBgm(BgmTrack track)
+        +setSfxVolume(int pct)
+        +setBgmVolume(int pct)
         +toggleMute() boolean
+    }
+    class GameSettings {
+        -int sfxVolume
+        -int bgmVolume
+        -boolean screenShake
+        -boolean showDamageNumbers
+    }
+    class Achievement {
+        <<enumeration>>
+        FIRST_BLOOD
+        FRENZY_MASTER
+        LICH_SLAYER
+        GOLEM_BREAKER
+        ALTAR_BRAVE
+        LEGEND_FORGER
+        BOSS_RUSHER
+        NIGHTMARE_SURVIVOR
+    }
+    class RunStats {
+        +recordDamage(String sourceId, int amount)
+        +sortedBreakdown() List~Entry~
     }
     class MetaProgression {
         -int gold
         +buyUpgrade(MetaStat stat, GameConfig cfg) boolean
         +unlockTheme(ArenaTheme theme, GameConfig cfg) boolean
+        +unlockClass(CharacterClass cls, GameConfig cfg) boolean
+        +unlockAchievement(Achievement ach) boolean
+        +recordEnemyKill(EnemyType type)
+    }
+    class PixelUi {
+        +drawPanel(Graphics2D g, ...)$
+        +drawButton(Graphics2D g, ...)$
+        +drawBar(Graphics2D g, ...)$
+        +drawTitle(Graphics2D g, ...)$
     }
     class RunSnapshot
-    class SaveManager {
-        +save(RunSnapshot snapshot)
-        +load() RunSnapshot
-        +clear()
-    }
+    class SaveManager
     class SpatialGrid
     class CollisionSystem
     class WaveSpawner
     class ExperienceSystem
     class ParticleSystem
     class ScoreManager
-    class CharacterSpriteBank {
-        +hasSprites(CharacterClass cls)$ boolean
-        +frameIndex(boolean moving, float animTime)$ int
-        +frame(CharacterClass cls, int idx, float dir)$ BufferedImage
-        +ghostFrame(CharacterClass cls, int idx, float dir)$ BufferedImage
-        +portrait(CharacterClass cls)$ BufferedImage
-    }
-    class EnemySpriteBank {
-        +hasSprites(EnemyType type)$ boolean
-        +frame(EnemyType type, float animTime, boolean hitFlash)$ BufferedImage
-        +eliteCrown()$ BufferedImage
-    }
-    class FxSpriteBank {
-        +has(Sheet s)$ boolean
-        +frame(Sheet s, float animTime)$ BufferedImage
-        +drawRotated(Graphics2D g, BufferedImage img, float x, float y, double angle)$
-    }
-    class WorldSpriteBank {
-        +floorTile(ArenaTheme theme)$ BufferedImage
-        +pillar(ArenaTheme theme)$ BufferedImage
-        +cursedAltarFrame(float animTime)$ BufferedImage
-        +xpGem(int tier)$ BufferedImage
-        +supplyChest()$ BufferedImage
-        +magnetOrb()$ BufferedImage
-        +goldCoin()$ BufferedImage
-    }
-    class UiIconBank {
-        +upgradeIcon(String upgradeId)$ BufferedImage
-        +weaponIcon(String weaponId)$ BufferedImage
-        +shopIcon(MetaStat stat)$ BufferedImage
-    }
+    class CharacterSpriteBank
+    class EnemySpriteBank
+    class FxSpriteBank
+    class WorldSpriteBank
+    class UiIconBank
     class Language {
         <<enumeration>>
         EN
         VI
     }
-    class I18n {
-        +t(String key)$ String
-        +tf(String key, Object... args)$ String
-        +setLanguage(Language lang)$
-    }
+    class I18n
 
     Main --> GameLoop
     GameLoop --> Game
@@ -305,12 +363,16 @@ classDiagram
     Game *-- MetaProgression
     Game *-- SaveManager
     Game *-- SoundManager
+    Game *-- GameSettings
     Game o-- GameRenderer
     GameRenderer <|.. SwingGraphicsRenderer
 
     StateManager o-- GameState
     GameState <|.. MenuState
     GameState <|.. ShopState
+    GameState <|.. SettingsState
+    GameState <|.. BestiaryState
+    GameState <|.. AchievementsState
     GameState <|.. PlayingState
     GameState <|.. PausedState
     GameState <|.. LevelUpState
@@ -319,15 +381,17 @@ classDiagram
     EndState <|-- VictoryState
     PlayingState *-- World
 
-    World *-- Player
+    World "1" *-- "1..2" Player
     World *-- WaveSpawner
     World *-- CollisionSystem
     World *-- ExperienceSystem
     World *-- FrenzySystem
+    World *-- RunStats
     World *-- ParticleSystem
     World *-- EventBus
     World *-- EnemyFactory
     World --> DifficultyMode
+    World --> GameSettings
     World o-- Obstacle
     World o-- GroundZone
     World o-- CursedAltar
@@ -349,23 +413,29 @@ classDiagram
     Entity <|-- WorldPickup
     WorldPickup <|-- SupplyChest
     WorldPickup <|-- MagnetOrb
+    WorldPickup <|-- FusionCore
     Damageable <|.. Player
     Damageable <|.. Enemy
 
     Player --> CharacterClass
+    Player --> HeroSkin
     Player ..> CharacterSpriteBank
-    MenuState ..> CharacterSpriteBank
     MetaProgression --> Language
+    MetaProgression --> Achievement
+    MetaProgression --> HeroSkin
     I18n --> Language
+    Enemy --> EliteAffix
     Enemy o-- StatusEffect
     Enemy ..> EnemySpriteBank
-    ArenaRenderer ..> WorldSpriteBank
-    HudRenderer ..> UiIconBank
-    ShopState ..> UiIconBank
-    LevelUpState ..> UiIconBank
-    Projectile ..> FxSpriteBank
-    ChakramProjectile ..> FxSpriteBank
-    GroundZone ..> FxSpriteBank
+    MenuState ..> PixelUi
+    ShopState ..> PixelUi
+    SettingsState ..> PixelUi
+    BestiaryState ..> PixelUi
+    AchievementsState ..> PixelUi
+    LevelUpState ..> PixelUi
+    PausedState ..> PixelUi
+    EndState ..> PixelUi
+    HudRenderer ..> PixelUi
     StatusEffect <|.. BurnEffect
     StatusEffect <|.. SlowEffect
     StatusEffect <|.. StunEffect
@@ -388,11 +458,16 @@ classDiagram
     Weapon <|-- RunicChakram
     Weapon <|-- InfernoMeteor
     Weapon <|-- FrostNova
+    Weapon <|-- AstralOblivion
+    Weapon <|-- GlacialMaelstrom
+    Weapon <|-- SolarEclipse
 
     Upgrade <|.. WeaponUnlock
     Upgrade <|.. WeaponLevelUp
     Upgrade <|.. WeaponEvolution
+    Upgrade <|.. WeaponFusion
     Upgrade <|.. StatBoost
+    WeaponFusion --> FusionRecipe
     UpgradePool ..> Upgrade
 ```
 
@@ -402,15 +477,15 @@ classDiagram
 
 | Khái niệm / Pattern | Vị trí triển khai | Vai trò trong game |
 |---|---|---|
-| **Encapsulation (Đóng gói)** | `Player`, `Enemy`, `ExperienceSystem`, `FrenzySystem`, `ScoreManager`, `MetaProgression` | Toàn bộ `hp`, `gold`, `xp`, `fury`, `streak`, `dashCooldown` được bảo vệ; mọi thay đổi chỉ đi qua các method hợp lệ có kiểm tra điều kiện biên. |
-| **Inheritance (Kế thừa)** | `Entity` → `Player`/`Enemy`/`Projectile`/`ChakramProjectile`/`GroundZone`/`CursedAltar`/`XpGem`/`WorldPickup`; `Enemy` → 8 loại quái; `Weapon` → 6 vũ khí; `EndState` → 2 màn kết | Tái sử dụng vị trí, va chạm, `hitFlash`, knockback, `filterDamage` định hướng, scaling theo cấp và trạng thái tiến hóa. |
-| **Polymorphism (Đa hình)** | `List<Enemy>`, `List<Weapon>`, `List<StatusEffect>`, `List<GroundZone>`, `List<WorldPickup>`, `GameState` | Gọi chung `update()`, `render()`, `tick()`, `collect()`, `filterDamage()`, nhưng mỗi lớp con thực thi hành vi riêng. |
+| **Encapsulation (Đóng gói)** | `Player`, `Enemy`, `ExperienceSystem`, `FrenzySystem`, `ScoreManager`, `MetaProgression`, `GameSettings`, `RunStats` | Toàn bộ `hp`, `armor`, `revivesRemaining`, `fusionCores`, `gold`, `xp`, `fury`, `streak`, volume và thống kê sát thương được đóng gói chặt chẽ qua API có kiểm tra biên. |
+| **Inheritance (Kế thừa)** | `Entity` → 9 lớp con (`Player`, `Enemy`, `WorldPickup` → `SupplyChest`/`MagnetOrb`/`FusionCore`, ...); `Enemy` → 8 loại quái; `Weapon` → 9 vũ khí (6 cơ bản + 3 Thần Khí gộp); `EndState` → 2 màn kết | Tái sử dụng vị trí, va chạm, `hitFlash`, knockback, `filterDamage` định hướng, thuộc tính Elite Affix, tiến hóa và Thần Khí `isLegendary()`. |
+| **Polymorphism (Đa hình)** | `List<Enemy>`, `List<Weapon>`, `List<StatusEffect>`, `List<GroundZone>`, `List<WorldPickup>`, `List<Player>`, `GameState` | Gọi chung `update()`, `render()`, `tick()`, `collect()`, `filterDamage()`, `apply()` — hỗ trợ cả Solo 1P, Co-op 2P và 3 Thần Khí Huyền Thoại mà không sửa vòng lặp chính. |
 | **Abstraction (Trừu tượng)** | `Entity`, `Enemy`, `Weapon`, `WorldPickup`, `EndState`, `Damageable`, `Upgrade`, `StatusEffect`, `GameState`, `GameRenderer` | Tách giao diện hợp đồng khỏi chi tiết cụ thể. |
-| **Factory Pattern** | `EnemyFactory`, `CharacterClass.createStarterWeapon` | Tạo 8 chủng loại quái (`hpScale`, `spdScale`, `dmgScale`) và vũ khí khởi đầu chuẩn hóa từ `GameConfig`. |
-| **State Pattern** | `StateManager` + `GameState`, `ShadowCharger.State`, `BossGolem.Action` | Quản lý luồng màn hình và hành vi chiến đấu đa pha (`CHASE` → `WINDUP` → `LUNGE`/`LEAP`). |
-| **Strategy / Decorator** | `Upgrade`, `StatusEffect` (`BurnEffect`, `SlowEffect`, `StunEffect`, `FreezeEffect`), `DifficultyMode` | Gắn linh hoạt hành vi nâng cấp, đóng băng/thiêu đốt/choáng và hệ số độ khó runtime. |
-| **Observer Pattern** | `EventBus` | Kết nối lỏng lẻo sự kiện chiến đấu với hạt nổ, màn hình, XP, vàng, âm thanh (`SoundManager`) và thông báo banner. |
+| **Factory Pattern** | `EnemyFactory`, `CharacterClass.createStarterWeapon`, `FusionRecipe.createWeapon` | Tạo 8 chủng loại quái (`hpScale`, `spdScale`, `dmgScale`), 4 vũ khí khởi đầu và 3 Thần Khí gộp từ `GameConfig`. |
+| **State Pattern** | `StateManager` + 10 `GameState` (`Menu`, `Shop`, `Settings`, `Bestiary`, `Achievements`, `Playing`, `Paused`, `LevelUp`, `GameOver`, `Victory`), `ShadowCharger.State`, `BossGolem.Action` | Quản lý luồng toàn bộ màn hình (kể cả quay lại đúng `Menu` hoặc `Paused` từ `SettingsState`) và AI chiến đấu đa pha. |
+| **Strategy / Decorator** | `Upgrade` (gồm `WeaponFusion`), `StatusEffect` (`Burn`/`Slow`/`Stun`/`Freeze`), `DifficultyMode`, `EliteAffix` | Gắn linh hoạt hành vi gộp binh khí, hiệu ứng khống chế, hệ số độ khó/Boss Rush và 5 thuộc tính Tinh Anh (`SWIFT`/`VAMPIRIC`/`EXPLOSIVE`/`FROSTBOUND`/`TELEPORTER`). |
+| **Observer Pattern** | `EventBus` | Kết nối lỏng lẻo sự kiện chiến đấu với hạt nổ, màn hình, XP, vàng, âm thanh (`SoundManager`), sổ tay Bestiary và Thành tựu trực tiếp. |
 | **Memento Pattern** | `RunSnapshot` + `SaveManager` | Lưu ảnh chụp toàn bộ ván chơi dở (`[K] Save & Quit`) và khôi phục nguyên trạng (`[C] Continue Run`). |
-| **Bridge Pattern** | `GameRenderer` + `SwingGraphicsRenderer` | Tách biệt hoàn toàn mô phỏng `World` khỏi tầng vẽ `Graphics2D`, sẵn sàng đổi sang backend GPU (LibGDX/OpenGL) sau này. |
+| **Bridge Pattern** | `GameRenderer` + `SwingGraphicsRenderer` | Tách biệt hoàn toàn mô phỏng `World` khỏi tầng vẽ `Graphics2D` và bộ vẽ Pixel UI (`PixelUi`). |
 | **Object Pool Pattern** | `ParticleSystem` + `Particle` (600 hạt), `SpatialGrid` (list pool) | Tránh cấp phát bộ nhớ liên tục trong vòng lặp 60 FPS. |
-| **Dependency Injection** | `GameConfig`, `Rng`, `MetaProgression`, `SaveManager`, `SoundManager`, `Path` | Tiêm phụ thuộc qua constructor để kiểm thử tất định 100%, không dùng singleton toàn cục. |
+| **Dependency Injection** | `GameConfig`, `Rng`, `MetaProgression`, `GameSettings`, `SaveManager`, `SoundManager`, `Path` | Tiêm phụ thuộc qua constructor giúp 20 bộ test JUnit 5 (48 test cases) chạy hoàn toàn tất định. |

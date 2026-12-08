@@ -97,7 +97,7 @@ public final class OrbitBlades extends Weapon {
                     float len = (float) Math.hypot(dx, dy);
                     float kx = len > 0.001f ? (dx / len) * knockback : 0f;
                     float ky = len > 0.001f ? (dy / len) * knockback : 0f;
-                    world.hurtEnemy(e, dmg, kx, ky, evolved);
+                    world.hurtEnemy(e, dmg, kx, ky, evolved, id);
                     e.applyStatus(new SlowEffect(slowDuration, evolved ? slowFactor * 0.8f : slowFactor));
                     enemyCooldowns.put(e, evolved ? hitCooldown * 0.7f : hitCooldown);
                 }

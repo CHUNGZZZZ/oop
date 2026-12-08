@@ -21,6 +21,7 @@ public final class Projectile extends Entity {
     private final float knockback;
     private final boolean appliesBurn;
     private final Color beamColor;
+    private final String sourceWeaponId;
     private final Color[] trailColors;
     private float life;
     private float anim;
@@ -37,6 +38,13 @@ public final class Projectile extends Entity {
     public Projectile(float x, float y, float vx, float vy, float radius,
                       int damage, float life, int pierce, float knockback,
                       boolean appliesBurn, Color beamColor) {
+        this(x, y, vx, vy, radius, damage, life, pierce, knockback, appliesBurn, beamColor, "magic_bolt");
+    }
+
+    /** Full constructor with explicit weapon id for per-weapon damage tracking. */
+    public Projectile(float x, float y, float vx, float vy, float radius,
+                      int damage, float life, int pierce, float knockback,
+                      boolean appliesBurn, Color beamColor, String sourceWeaponId) {
         super(x, y, radius);
         this.vx = vx;
         this.vy = vy;
@@ -46,6 +54,7 @@ public final class Projectile extends Entity {
         this.knockback = knockback;
         this.appliesBurn = appliesBurn;
         this.beamColor = beamColor != null ? beamColor : Palette.ARCANE_CYAN;
+        this.sourceWeaponId = sourceWeaponId != null ? sourceWeaponId : "magic_bolt";
         this.trailColors = new Color[]{
                 new Color(this.beamColor.getRed(), this.beamColor.getGreen(), this.beamColor.getBlue(), 73),
                 new Color(this.beamColor.getRed(), this.beamColor.getGreen(), this.beamColor.getBlue(), 51),
@@ -87,6 +96,10 @@ public final class Projectile extends Entity {
 
     public boolean appliesBurn() {
         return appliesBurn;
+    }
+
+    public String sourceWeaponId() {
+        return sourceWeaponId;
     }
 
     /** Unit direction x of travel. */

@@ -6,8 +6,10 @@ import com.arcane.entity.ChakramProjectile;
 import com.arcane.entity.CursedAltar;
 import com.arcane.entity.EnemyProjectile;
 import com.arcane.entity.Entity;
+import com.arcane.entity.FusionCore;
 import com.arcane.entity.GroundZone;
 import com.arcane.entity.Obstacle;
+import com.arcane.entity.Player;
 import com.arcane.entity.Projectile;
 import com.arcane.entity.SupplyChest;
 import com.arcane.entity.WorldPickup;
@@ -17,6 +19,7 @@ import com.arcane.fx.ArenaRenderer;
 import com.arcane.fx.DamageNumber;
 import com.arcane.fx.HudRenderer;
 import com.arcane.fx.Palette;
+import com.arcane.fx.PixelUi;
 
 import java.awt.BasicStroke;
 import java.awt.Color;
@@ -104,10 +107,20 @@ public final class SwingGraphicsRenderer implements GameRenderer {
 
         world.particles().render(g, cam);
 
-        // Re-enable AA for dynamic vector art (wizard, blades, chakrams, projectiles)
+        // Render players & their orbiting/active weapons (1 in Solo, 2 in Local Co-op)
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-        world.player().renderWeapons(g);
-        world.player().render(g);
+        List<Player> players = world.players();
+        for (int i = 0; i < players.size(); i++) {
+            Player pl = players.get(i);
+            pl.renderWeapons(g);
+            pl.render(g);
+            if (world.isCoop()) {
+                String tag = pl.playerIndex() == 1 ? "P1" : "P2";
+                Color tagCol = pl.playerIndex() == 1 ? PixelUi.FROST : PixelUi.JADE;
+                PixelUi.drawCentered(g, tag, Math.round(pl.x()), Math.round(pl.y() - 32f),
+                        PixelUi.bold(11), tagCol);
+            }
+        }
 
         List<ChakramProjectile> chakrams = world.chakrams();
         for (int i = 0; i < chakrams.size(); i++) {
@@ -154,6 +167,8 @@ public final class SwingGraphicsRenderer implements GameRenderer {
             WorldPickup pk = pickups.get(i);
             if (pk instanceof SupplyChest) {
                 drawPointerIfOffscreen(g, pk, cam, Palette.GOLD);
+            } else if (pk instanceof FusionCore) {
+                drawPointerIfOffscreen(g, pk, cam, PixelUi.MYTHIC);
             }
         }
         List<CursedAltar> altars = world.altars();

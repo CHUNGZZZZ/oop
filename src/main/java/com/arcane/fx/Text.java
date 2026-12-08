@@ -40,18 +40,15 @@ public final class Text {
         outlined(g, s, cx - w / 2f, y, font, fill);
     }
 
-    /** Centred text with a soft coloured halo, for titles. */
+    /** Centred retro pixel heading with crisp hard drop shadow (no blurry neon). */
     public static void glowCentered(Graphics2D g, String s, float cx, float y, Font font, Color fill, Color glow) {
         g.setFont(font);
         int w = g.getFontMetrics().stringWidth(s);
         float x = cx - w / 2f;
-        for (int r = 6; r >= 2; r -= 2) {
-            g.setColor(new Color(glow.getRed(), glow.getGreen(), glow.getBlue(), 28));
-            for (int i = 0; i < 8; i++) {
-                double a = i * Math.PI / 4;
-                g.drawString(s, x + (float) Math.cos(a) * r, y + (float) Math.sin(a) * r);
-            }
-        }
+        g.setColor(PixelUi.BORDER_INK);
+        g.drawString(s, x + 4f, y + 4f);
+        g.setColor(PixelUi.blend(glow, PixelUi.BORDER_INK, 0.55f));
+        g.drawString(s, x + 2f, y + 2f);
         outlined(g, s, x, y, font, fill);
     }
 

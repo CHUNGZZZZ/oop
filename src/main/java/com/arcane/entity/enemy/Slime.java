@@ -20,7 +20,7 @@ public final class Slime extends Enemy {
 
     @Override
     protected void behave(float dt, World world) {
-        Player p = world.player();
+        Player p = world.nearestLivingPlayer(pos.x, pos.y);
         float d = Vector2.dist(pos.x, pos.y, p.x(), p.y());
         if (d > 1f) {
             float hop = 0.85f + 0.25f * Math.abs((float) Math.sin(anim * 5f));

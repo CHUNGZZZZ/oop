@@ -97,7 +97,7 @@ public final class ChainLightning extends Weapon {
         for (int i = 0; i < totalHits && current != null; i++) {
             visited.add(current);
             chainPoints.add(new Vector2(current.x(), current.y()));
-            world.hurtEnemy(current, dmg, 0f, 0f, i == 0 || evolved);
+            world.hurtEnemy(current, dmg, 0f, 0f, i == 0 || evolved, id);
             current.applyStatus(new StunEffect(evolved ? stunDuration * 1.4f : stunDuration));
             world.particles().burst(current.x(), current.y(),
                     evolved ? Palette.GOLD : Palette.ARCANE_CYAN, 6, 40f, 140f, 2f, 4f, 0.25f, world.rng());

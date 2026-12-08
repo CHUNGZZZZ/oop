@@ -25,6 +25,15 @@ public final class UiIconBank {
         if (upgradeId == null) {
             return null;
         }
+        if (upgradeId.contains("astral_oblivion")) {
+            return load("/assets/icon_weapon_chain_lightning.png");
+        }
+        if (upgradeId.contains("glacial_maelstrom")) {
+            return load("/assets/icon_weapon_frost_nova.png");
+        }
+        if (upgradeId.contains("solar_eclipse")) {
+            return load("/assets/icon_weapon_inferno_meteor.png");
+        }
         if (upgradeId.contains("magic_bolt")) {
             return load("/assets/icon_weapon_magic_bolt.png");
         }
@@ -58,7 +67,12 @@ public final class UiIconBank {
         if (weaponId == null) {
             return null;
         }
-        return load("/assets/icon_weapon_" + weaponId + ".png");
+        return switch (weaponId) {
+            case "astral_oblivion" -> load("/assets/icon_weapon_chain_lightning.png");
+            case "glacial_maelstrom" -> load("/assets/icon_weapon_frost_nova.png");
+            case "solar_eclipse" -> load("/assets/icon_weapon_inferno_meteor.png");
+            default -> load("/assets/icon_weapon_" + weaponId + ".png");
+        };
     }
 
     /** Returns the 32x32 icon for an Arcane Shop permanent stat, or null. */
@@ -71,6 +85,8 @@ public final class UiIconBank {
             case HASTE -> load("/assets/icon_shop_haste.png");
             case MASTERY -> load("/assets/icon_shop_mastery.png");
             case GREED -> load("/assets/icon_shop_greed.png");
+            case REVIVAL -> load("/assets/icon_passive_heal.png");
+            case ARMOR -> load("/assets/icon_passive_vitality.png");
         };
     }
 

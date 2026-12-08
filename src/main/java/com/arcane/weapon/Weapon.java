@@ -89,6 +89,11 @@ public abstract class Weapon {
         return evolved;
     }
 
+    /** True for Mythic Fusion weapons forged from 2 evolved weapons + 1 Fusion Core. */
+    public boolean isLegendary() {
+        return false;
+    }
+
     public String description() {
         return I18n.t("weapon." + id + ".desc");
     }
