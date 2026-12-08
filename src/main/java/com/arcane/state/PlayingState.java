@@ -60,6 +60,10 @@ public final class PlayingState implements GameState {
 
         world.update(dt);
 
+        boolean bossActive = world.activeBoss() != null || world.activeMiniBoss() != null;
+        game.sound().setBgm(bossActive ? com.arcane.audio.SoundManager.BgmTrack.BOSS
+                : com.arcane.audio.SoundManager.BgmTrack.BATTLE);
+
         if (world.isGameOver()) {
             boolean newBest = finishRun(false);
             game.sound().play(SoundEffect.GAME_OVER);

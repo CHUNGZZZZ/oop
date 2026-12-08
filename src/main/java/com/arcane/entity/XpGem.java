@@ -4,6 +4,7 @@ import com.arcane.core.Vector2;
 import com.arcane.core.World;
 import com.arcane.fx.GlowCache;
 import com.arcane.fx.SpriteCache;
+import com.arcane.fx.WorldSpriteBank;
 
 import java.awt.Color;
 import java.awt.GradientPaint;
@@ -52,10 +53,16 @@ public final class XpGem extends Entity {
     @Override
     public void render(Graphics2D g) {
         int tier = value >= 5 ? 2 : (value >= 3 ? 1 : 0);
+        float bob = (float) Math.sin(anim * 4f) * 2f;
+        BufferedImage sprite = WorldSpriteBank.xpGem(tier);
+        if (sprite != null) {
+            g.drawImage(sprite, Math.round(pos.x - sprite.getWidth() / 2f),
+                    Math.round(pos.y + bob - sprite.getHeight() / 2f), null);
+            return;
+        }
         int size = tier == 2 ? 64 : (tier == 1 ? 52 : 44);
         String key = "xpgem_t" + tier;
         BufferedImage img = SpriteCache.get(key, size, (sg, sz) -> paintGem(sg, sz, tier, radius));
-        float bob = (float) Math.sin(anim * 4f) * 2f;
         g.drawImage(img, Math.round(pos.x - size / 2f), Math.round(pos.y + bob - size / 2f), null);
     }
 

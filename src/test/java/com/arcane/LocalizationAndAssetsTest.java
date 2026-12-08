@@ -6,9 +6,12 @@ import com.arcane.core.GameConfig;
 import com.arcane.core.InputHandler;
 import com.arcane.entity.CharacterClass;
 import com.arcane.entity.enemy.EnemyType;
+import com.arcane.fx.ArenaTheme;
 import com.arcane.fx.CharacterSpriteBank;
 import com.arcane.fx.EnemySpriteBank;
 import com.arcane.fx.FxSpriteBank;
+import com.arcane.fx.UiIconBank;
+import com.arcane.fx.WorldSpriteBank;
 import com.arcane.system.DifficultyMode;
 import com.arcane.system.I18n;
 import com.arcane.system.Language;
@@ -67,6 +70,32 @@ class LocalizationAndAssetsTest {
                 assertNotNull(FxSpriteBank.frameByIndex(sheet, f));
             }
         }
+
+        // Part 4 world sprites
+        for (ArenaTheme t : ArenaTheme.values()) {
+            assertNotNull(WorldSpriteBank.floorTile(t));
+            assertNotNull(WorldSpriteBank.pillar(t));
+        }
+        assertNotNull(WorldSpriteBank.cursedAltarFrame(0f));
+        for (int tier = 0; tier < 3; tier++) {
+            assertNotNull(WorldSpriteBank.xpGem(tier));
+        }
+        assertNotNull(WorldSpriteBank.supplyChest());
+        assertNotNull(WorldSpriteBank.magnetOrb());
+        assertNotNull(WorldSpriteBank.goldCoin());
+
+        // Part 5 UI icons & Part 6 WAV audio assets
+        for (String wId : new String[]{"magic_bolt", "orbit_blades", "chain_lightning",
+                "runic_chakram", "inferno_meteor", "frost_nova"}) {
+            assertNotNull(UiIconBank.weaponIcon(wId));
+        }
+        for (String sId : new String[]{"stat_hp", "stat_speed", "stat_magnet", "stat_damage", "stat_heal"}) {
+            assertNotNull(UiIconBank.upgradeIcon(sId));
+        }
+        for (MetaProgression.MetaStat ms : MetaProgression.MetaStat.values()) {
+            assertNotNull(UiIconBank.shopIcon(ms));
+        }
+        assertTrue(SoundManager.hasAllWavAssets(), "All 13 SFX + 2 BGM WAV files should exist");
     }
 
     @Test

@@ -105,10 +105,12 @@ public final class Game {
     }
 
     public void showMenu() {
+        sound.setBgm(SoundManager.BgmTrack.NONE);
         states.setState(new MenuState(this));
     }
 
     public void showShop() {
+        sound.setBgm(SoundManager.BgmTrack.NONE);
         states.setState(new ShopState(this));
     }
 
@@ -125,10 +127,12 @@ public final class Game {
     }
 
     public void showGameOver(World world, boolean newBest) {
+        sound.setBgm(SoundManager.BgmTrack.NONE);
         states.setState(new GameOverState(this, world, newBest));
     }
 
     public void showVictory(World world, boolean newBest) {
+        sound.setBgm(SoundManager.BgmTrack.NONE);
         states.setState(new VictoryState(this, world, newBest));
     }
 

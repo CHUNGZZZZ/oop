@@ -163,17 +163,20 @@ public final class HudRenderer {
                     ultReady ? Palette.GOLD : Palette.TEXT);
         }
 
-        // 3. Equipped weapon chips (wrap below y=56 before touching center kills text)
+        // 3. Equipped weapon chips with 16x16 pixel icons (wrap below y=56 before center kills text)
         List<Weapon> weapons = player.weapons();
         int chipX = 16;
         int chipY = 56;
-        int maxChipRight = Math.min(500, width / 2 - 140);
+        int maxChipRight = Math.min(520, width / 2 - 125);
         for (int i = 0; i < weapons.size(); i++) {
             Weapon w = weapons.get(i);
             String label = w.isEvolved() ? ("★ " + w.name()) : I18n.tf("hud.weapon_lv", w.name(), w.level());
             Color accent = w.isEvolved() ? Palette.GOLD : Palette.ARCANE_CYAN;
+            var icon = UiIconBank.weaponIcon(w.id());
             g.setFont(CHIP_FONT);
-            int tw = g.getFontMetrics().stringWidth(label) + 16;
+            int labelW = g.getFontMetrics().stringWidth(label);
+            int iconPad = icon != null ? 20 : 0;
+            int tw = labelW + 16 + iconPad;
             if (chipX > 16 && chipX + tw > maxChipRight) {
                 chipX = 16;
                 chipY += 26;
@@ -184,7 +187,12 @@ public final class HudRenderer {
             g.setColor(accent);
             g.setStroke(w.isEvolved() ? MED_STROKE : THIN_STROKE);
             g.draw(chip);
-            Text.centered(g, label, chipX + tw / 2f, chipY + 15, CHIP_FONT, accent);
+            if (icon != null) {
+                g.drawImage(icon, chipX + 5, chipY + 3, 16, 16, null);
+                Text.centered(g, label, chipX + 24 + labelW / 2f, chipY + 15, CHIP_FONT, accent);
+            } else {
+                Text.centered(g, label, chipX + tw / 2f, chipY + 15, CHIP_FONT, accent);
+            }
             chipX += tw + 8;
         }
 

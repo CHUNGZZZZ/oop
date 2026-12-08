@@ -4,6 +4,7 @@ import com.arcane.fx.ArenaTheme;
 import com.arcane.fx.GlowCache;
 import com.arcane.fx.Palette;
 import com.arcane.fx.SpriteCache;
+import com.arcane.fx.WorldSpriteBank;
 
 import java.awt.BasicStroke;
 import java.awt.Color;
@@ -39,8 +40,17 @@ public final class Obstacle {
         return radius;
     }
 
-    /** Renders the cached octagon stone pillar sprite for {@code theme}. */
+    /** Renders the pixel-art (or fallback octagon) stone pillar sprite for {@code theme}. */
     public void render(Graphics2D g, ArenaTheme theme) {
+        BufferedImage sprite = WorldSpriteBank.pillar(theme);
+        if (sprite != null) {
+            g.setColor(Palette.SHADOW);
+            g.fillOval(Math.round(x - radius * 1.05f), Math.round(y + radius * 0.4f),
+                    Math.round(radius * 2.1f), Math.round(radius * 0.8f));
+            g.drawImage(sprite, Math.round(x - sprite.getWidth() / 2f),
+                    Math.round(y - sprite.getHeight() / 2f), null);
+            return;
+        }
         int size = Math.max(96, Math.round(radius * 3.6f));
         String key = "pillar_" + theme.name() + "_" + Math.round(radius);
         BufferedImage img = SpriteCache.get(key, size, (sg, sz) -> paintPillar(sg, sz, radius, theme));

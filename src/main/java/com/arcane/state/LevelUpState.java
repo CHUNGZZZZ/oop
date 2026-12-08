@@ -6,6 +6,7 @@ import com.arcane.core.InputHandler;
 import com.arcane.fx.GlowCache;
 import com.arcane.fx.Palette;
 import com.arcane.fx.Text;
+import com.arcane.fx.UiIconBank;
 import com.arcane.system.I18n;
 import com.arcane.upgrade.Upgrade;
 
@@ -196,6 +197,12 @@ public final class LevelUpState implements GameState {
         g.setColor(accent);
         g.setStroke(new BasicStroke(2f));
         g.draw(new Ellipse2D.Float(cx - 26, cy - 26, 52, 52));
+
+        var uiIcon = UiIconBank.upgradeIcon(id);
+        if (uiIcon != null) {
+            g.drawImage(uiIcon, Math.round(cx) - 16, Math.round(cy) - 16, 32, 32, null);
+            return;
+        }
 
         g.setStroke(new BasicStroke(2.6f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
         if (id.contains("orbit")) {

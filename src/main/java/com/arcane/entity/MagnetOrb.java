@@ -3,6 +3,7 @@ package com.arcane.entity;
 import com.arcane.core.World;
 import com.arcane.fx.GlowCache;
 import com.arcane.fx.Palette;
+import com.arcane.fx.WorldSpriteBank;
 import com.arcane.system.EventBus;
 
 import java.awt.BasicStroke;
@@ -32,6 +33,13 @@ public final class MagnetOrb extends WorldPickup {
         float bob = (float) Math.sin(anim * 4.5f) * 2.5f;
         float cy = pos.y + bob;
         GlowCache.draw(g, pos.x, cy, Palette.ARCANE_CYAN, 28, 0.75f);
+
+        var sprite = WorldSpriteBank.magnetOrb();
+        if (sprite != null) {
+            g.drawImage(sprite, Math.round(pos.x) - sprite.getWidth() / 2,
+                    Math.round(cy) - sprite.getHeight() / 2, null);
+            return;
+        }
 
         g.setColor(new Color(16, 26, 48));
         g.fill(new Ellipse2D.Float(pos.x - radius, cy - radius, radius * 2, radius * 2));

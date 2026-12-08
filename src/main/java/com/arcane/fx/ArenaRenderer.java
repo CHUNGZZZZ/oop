@@ -42,50 +42,59 @@ public final class ArenaRenderer {
         int startRow = Math.max(0, top / TILE);
         int endRow = Math.min(size / TILE, (bottom + TILE - 1) / TILE);
 
-        // Deterministic stone runes on sparse tiles (integer drawing, zero allocations)
-        g.setStroke(STROKE_MED);
-        g.setColor(theme.runeTint());
-        for (int row = startRow; row < endRow; row++) {
-            int cy = row * TILE + TILE / 2;
-            for (int col = startCol; col < endCol; col++) {
-                int h = (col * 73856093) ^ (row * 19349663);
-                if ((h & 7) == 0) {
-                    int cx = col * TILE + TILE / 2;
-                    g.drawOval(cx - 16, cy - 16, 32, 32);
-                    g.drawLine(cx - 10, cy, cx + 10, cy);
-                    g.drawLine(cx, cy - 10, cx, cy + 10);
+        var tileImg = WorldSpriteBank.floorTile(theme);
+        if (tileImg != null) {
+            for (int row = startRow; row < endRow; row++) {
+                int y = row * TILE;
+                for (int col = startCol; col < endCol; col++) {
+                    g.drawImage(tileImg, col * TILE, y, null);
                 }
             }
-        }
+        } else {
+            // Procedural fallback stone runes + grid lines
+            g.setStroke(STROKE_MED);
+            g.setColor(theme.runeTint());
+            for (int row = startRow; row < endRow; row++) {
+                int cy = row * TILE + TILE / 2;
+                for (int col = startCol; col < endCol; col++) {
+                    int h = (col * 73856093) ^ (row * 19349663);
+                    if ((h & 7) == 0) {
+                        int cx = col * TILE + TILE / 2;
+                        g.drawOval(cx - 16, cy - 16, 32, 32);
+                        g.drawLine(cx - 10, cy, cx + 10, cy);
+                        g.drawLine(cx, cy - 10, cx, cy + 10);
+                    }
+                }
+            }
 
-        // Stone grid lines (batched stroke switches)
-        g.setStroke(STROKE_THIN);
-        g.setColor(theme.gridMinor());
-        for (int col = startCol; col <= endCol; col++) {
-            if (col % 4 != 0) {
-                int x = col * TILE;
-                g.drawLine(x, top, x, bottom);
+            g.setStroke(STROKE_THIN);
+            g.setColor(theme.gridMinor());
+            for (int col = startCol; col <= endCol; col++) {
+                if (col % 4 != 0) {
+                    int x = col * TILE;
+                    g.drawLine(x, top, x, bottom);
+                }
             }
-        }
-        for (int row = startRow; row <= endRow; row++) {
-            if (row % 4 != 0) {
-                int y = row * TILE;
-                g.drawLine(left, y, right, y);
+            for (int row = startRow; row <= endRow; row++) {
+                if (row % 4 != 0) {
+                    int y = row * TILE;
+                    g.drawLine(left, y, right, y);
+                }
             }
-        }
 
-        g.setStroke(STROKE_MED);
-        g.setColor(theme.gridMajor());
-        for (int col = startCol; col <= endCol; col++) {
-            if (col % 4 == 0) {
-                int x = col * TILE;
-                g.drawLine(x, top, x, bottom);
+            g.setStroke(STROKE_MED);
+            g.setColor(theme.gridMajor());
+            for (int col = startCol; col <= endCol; col++) {
+                if (col % 4 == 0) {
+                    int x = col * TILE;
+                    g.drawLine(x, top, x, bottom);
+                }
             }
-        }
-        for (int row = startRow; row <= endRow; row++) {
-            if (row % 4 == 0) {
-                int y = row * TILE;
-                g.drawLine(left, y, right, y);
+            for (int row = startRow; row <= endRow; row++) {
+                if (row % 4 == 0) {
+                    int y = row * TILE;
+                    g.drawLine(left, y, right, y);
+                }
             }
         }
 

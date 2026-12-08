@@ -4,8 +4,11 @@ import com.arcane.audio.SoundEffect;
 import com.arcane.core.Game;
 import com.arcane.core.InputHandler;
 import com.arcane.fx.ArenaTheme;
+import com.arcane.fx.GlowCache;
 import com.arcane.fx.Palette;
 import com.arcane.fx.Text;
+import com.arcane.fx.UiIconBank;
+import com.arcane.fx.WorldSpriteBank;
 import com.arcane.system.I18n;
 import com.arcane.system.MetaProgression;
 
@@ -96,7 +99,14 @@ public final class ShopState implements GameState {
         g.fillRect(0, 0, w, h);
 
         Text.glowCentered(g, I18n.t("shop.title"), cx, 78, TITLE_FONT, Palette.GOLD, Palette.EMBER);
-        Text.outlinedCentered(g, I18n.tf("shop.gold", game.meta().gold()), cx, 114, GOLD_FONT, Palette.GOLD);
+        String goldText = I18n.tf("shop.gold", game.meta().gold());
+        g.setFont(GOLD_FONT);
+        int gw = g.getFontMetrics().stringWidth(goldText);
+        var coin = WorldSpriteBank.goldCoin();
+        if (coin != null) {
+            g.drawImage(coin, Math.round(cx - gw / 2f) - 24, 98, 18, 18, null);
+        }
+        Text.outlinedCentered(g, goldText, cx, 114, GOLD_FONT, Palette.GOLD);
 
         // Section 1: Permanent Stat Ranks (4 cards)
         Text.centered(g, I18n.t("shop.blessings"), cx, 152, SEC_FONT, Palette.ARCANE_CYAN);
@@ -126,20 +136,25 @@ public final class ShopState implements GameState {
             g.draw(card);
 
             float cardCx = x + cardW / 2f;
-            Text.outlinedCentered(g, st.displayName(), cardCx, statY + 34, ITEM_FONT, Palette.TEXT);
-            Text.centered(g, st.summary(), cardCx, statY + 62, DESC_FONT, Palette.TEXT_DIM);
-            Text.outlinedCentered(g, I18n.tf("shop.rank", lv, maxLv), cardCx, statY + 98, COST_FONT, Palette.ARCANE_VIOLET);
+            var icon = UiIconBank.shopIcon(st);
+            if (icon != null) {
+                GlowCache.draw(g, cardCx, statY + 30f, Palette.ARCANE_CYAN, 26, 0.45f);
+                g.drawImage(icon, Math.round(cardCx) - 16, statY + 14, 32, 32, null);
+            }
+            Text.outlinedCentered(g, st.displayName(), cardCx, statY + 66, ITEM_FONT, Palette.TEXT);
+            Text.centered(g, st.summary(), cardCx, statY + 88, DESC_FONT, Palette.TEXT_DIM);
+            Text.outlinedCentered(g, I18n.tf("shop.rank", lv, maxLv), cardCx, statY + 114, COST_FONT, Palette.ARCANE_VIOLET);
 
             // Rank pips
             int pipW = 28;
             int pipStart = x + (cardW - (maxLv * pipW + (maxLv - 1) * 6)) / 2;
             for (int r = 0; r < maxLv; r++) {
                 g.setColor(r < lv ? Palette.XP_GREEN : new Color(36, 42, 68));
-                g.fill(new RoundRectangle2D.Float(pipStart + r * (pipW + 6), statY + 114, pipW, 8, 4, 4));
+                g.fill(new RoundRectangle2D.Float(pipStart + r * (pipW + 6), statY + 128, pipW, 8, 4, 4));
             }
 
             String costLabel = cost < 0 ? I18n.t("shop.maxed") : I18n.tf("shop.cost_item", i + 1, cost);
-            Text.outlinedCentered(g, costLabel, cardCx, statY + 160, COST_FONT,
+            Text.outlinedCentered(g, costLabel, cardCx, statY + 166, COST_FONT,
                     cost < 0 ? Palette.XP_GREEN : (affordable ? Palette.GOLD : Palette.TEXT_DIM));
         }
 

@@ -3,6 +3,7 @@ package com.arcane.entity;
 import com.arcane.core.World;
 import com.arcane.fx.GlowCache;
 import com.arcane.fx.Palette;
+import com.arcane.fx.WorldSpriteBank;
 import com.arcane.system.EventBus;
 import com.arcane.system.I18n;
 import com.arcane.weapon.Weapon;
@@ -59,6 +60,13 @@ public final class SupplyChest extends WorldPickup {
 
         g.setColor(Palette.SHADOW);
         g.fill(new Ellipse2D.Float(pos.x - 16, pos.y + 10, 32, 9));
+
+        var sprite = WorldSpriteBank.supplyChest();
+        if (sprite != null) {
+            g.drawImage(sprite, Math.round(pos.x) - sprite.getWidth() / 2,
+                    Math.round(cy) - sprite.getHeight() / 2, null);
+            return;
+        }
 
         RoundRectangle2D body = new RoundRectangle2D.Float(pos.x - 15, cy - 11, 30, 22, 6, 6);
         g.setPaint(new GradientPaint(pos.x, cy - 11, new Color(0x8e5624), pos.x, cy + 11, new Color(0x4a280d)));

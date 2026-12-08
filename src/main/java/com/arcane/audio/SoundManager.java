@@ -1,27 +1,44 @@
 package com.arcane.audio;
 
 import javax.sound.sampled.AudioFormat;
+import javax.sound.sampled.AudioInputStream;
 import javax.sound.sampled.AudioSystem;
+import javax.sound.sampled.Clip;
+import javax.sound.sampled.FloatControl;
 import javax.sound.sampled.LineUnavailableException;
 import javax.sound.sampled.SourceDataLine;
+import javax.sound.sampled.UnsupportedAudioFileException;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.EnumMap;
 import java.util.Map;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 
 /**
- * Pure-Java procedural PCM synthesizer using {@code javax.sound.sampled}.
- * Runs synthesis on a single daemon audio thread with per-effect cooldowns and
- * graceful fallback when audio hardware is unavailable or muted.
+ * Manages real 16-bit PCM WAV sound effects (13 cues) and seamless looping BGM
+ * tracks (battle & boss), falling back cleanly to procedural PCM synthesis if
+ * audio resources or host audio hardware are unavailable.
  */
 public final class SoundManager {
+    public enum BgmTrack { NONE, BATTLE, BOSS }
+
     private static final float SAMPLE_RATE = 22050f;
     private static final AudioFormat FORMAT = new AudioFormat(SAMPLE_RATE, 16, 1, true, false);
+    private static final int CLIP_POOL_SIZE = 2;
 
     private final boolean enabled;
     private volatile boolean muted;
-    private final BlockingQueue<byte[]> queue;
+    private volatile BgmTrack activeBgm = BgmTrack.NONE;
+
+    private final BlockingQueue<SoundEffect> sfxQueue;
     private final Map<SoundEffect, Long> lastPlayedNs = new EnumMap<>(SoundEffect.class);
+    private final Map<SoundEffect, Clip[]> wavClips = new EnumMap<>(SoundEffect.class);
+    private final Map<SoundEffect, Integer> clipCursor = new EnumMap<>(SoundEffect.class);
+    private Clip bgmBattleClip;
+    private Clip bgmBossClip;
+
     private int gemCombo;
     private long lastGemNs;
 
@@ -29,16 +46,16 @@ public final class SoundManager {
         this.enabled = enabled;
         this.muted = !enabled;
         if (enabled) {
-            this.queue = new LinkedBlockingQueue<>(24);
+            this.sfxQueue = new LinkedBlockingQueue<>(32);
             Thread worker = new Thread(this::audioLoop, "arcane-audio");
             worker.setDaemon(true);
             worker.start();
         } else {
-            this.queue = null;
+            this.sfxQueue = null;
         }
     }
 
-    /** Creates an active audio synthesizer backed by a daemon mixer thread. */
+    /** Creates an active audio manager backed by a daemon mixer thread. */
     public static SoundManager createEnabled() {
         return new SoundManager(true);
     }
@@ -48,9 +65,35 @@ public final class SoundManager {
         return new SoundManager(false);
     }
 
-    /** Toggles mute state and returns the new muted status. */
+    /** Verifies all 13 SFX WAVs and 2 BGM WAVs exist on the classpath (no audio hardware needed). */
+    public static boolean hasAllWavAssets() {
+        for (SoundEffect fx : SoundEffect.values()) {
+            try (InputStream in = SoundManager.class.getResourceAsStream(sfxPath(fx))) {
+                if (in == null) {
+                    return false;
+                }
+            } catch (IOException e) {
+                return false;
+            }
+        }
+        for (String bgm : new String[]{"/assets/audio/bgm_battle.wav", "/assets/audio/bgm_boss.wav"}) {
+            try (InputStream in = SoundManager.class.getResourceAsStream(bgm)) {
+                if (in == null) {
+                    return false;
+                }
+            } catch (IOException e) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Toggles mute state (pausing/resuming active BGM) and returns the new muted status. */
     public boolean toggleMute() {
         muted = !muted;
+        if (enabled) {
+            syncBgmPlayback();
+        }
         return muted;
     }
 
@@ -58,9 +101,18 @@ public final class SoundManager {
         return muted;
     }
 
+    /** Switches background music mode (no-op if unchanged or disabled). */
+    public void setBgm(BgmTrack track) {
+        if (!enabled || track == null || track == activeBgm) {
+            return;
+        }
+        activeBgm = track;
+        syncBgmPlayback();
+    }
+
     /** Plays {@code effect} if enabled, unmuted, and past its per-cue cooldown. */
     public void play(SoundEffect effect) {
-        if (!enabled || muted || queue == null || effect == null) {
+        if (!enabled || muted || sfxQueue == null || effect == null) {
             return;
         }
         long now = System.nanoTime();
@@ -70,10 +122,107 @@ public final class SoundManager {
             return;
         }
         lastPlayedNs.put(effect, now);
+        sfxQueue.offer(effect);
+    }
 
-        byte[] pcm = synthesize(effect, now);
-        if (pcm != null) {
-            queue.offer(pcm);
+    private synchronized void syncBgmPlayback() {
+        if (muted || activeBgm == BgmTrack.NONE) {
+            stopClip(bgmBattleClip);
+            stopClip(bgmBossClip);
+            return;
+        }
+        if (activeBgm == BgmTrack.BATTLE) {
+            stopClip(bgmBossClip);
+            loopClip(bgmBattleClip);
+        } else {
+            stopClip(bgmBattleClip);
+            loopClip(bgmBossClip);
+        }
+    }
+
+    private static void stopClip(Clip c) {
+        if (c != null && c.isRunning()) {
+            c.stop();
+        }
+    }
+
+    private static void loopClip(Clip c) {
+        if (c != null && !c.isRunning()) {
+            c.setFramePosition(0);
+            c.loop(Clip.LOOP_CONTINUOUSLY);
+        }
+    }
+
+    private static String sfxPath(SoundEffect effect) {
+        return switch (effect) {
+            case SHOOT -> "/assets/audio/sfx_shoot.wav";
+            case GEM -> "/assets/audio/sfx_gem.wav";
+            case LEVEL_UP -> "/assets/audio/sfx_level_up.wav";
+            case DASH -> "/assets/audio/sfx_dash.wav";
+            case HURT -> "/assets/audio/sfx_hurt.wav";
+            case BOSS_SLAM -> "/assets/audio/sfx_boss_slam.wav";
+            case EVOLVE -> "/assets/audio/sfx_evolve.wav";
+            case CHEST -> "/assets/audio/sfx_chest.wav";
+            case ULTIMATE -> "/assets/audio/sfx_ultimate.wav";
+            case EXPLOSION -> "/assets/audio/sfx_explosion.wav";
+            case WARNING -> "/assets/audio/sfx_warning.wav";
+            case VICTORY -> "/assets/audio/sfx_victory.wav";
+            case GAME_OVER -> "/assets/audio/sfx_game_over.wav";
+        };
+    }
+
+    private void preloadWavAudio() {
+        for (SoundEffect fx : SoundEffect.values()) {
+            byte[] wavBytes = readResourceBytes(sfxPath(fx));
+            if (wavBytes == null) {
+                continue;
+            }
+            Clip[] pool = new Clip[CLIP_POOL_SIZE];
+            boolean ok = true;
+            for (int i = 0; i < CLIP_POOL_SIZE; i++) {
+                Clip c = openClip(wavBytes, -3.5f);
+                if (c == null) {
+                    ok = false;
+                    break;
+                }
+                pool[i] = c;
+            }
+            if (ok) {
+                wavClips.put(fx, pool);
+                clipCursor.put(fx, 0);
+            }
+        }
+        byte[] battleWav = readResourceBytes("/assets/audio/bgm_battle.wav");
+        if (battleWav != null) {
+            bgmBattleClip = openClip(battleWav, -11.0f);
+        }
+        byte[] bossWav = readResourceBytes("/assets/audio/bgm_boss.wav");
+        if (bossWav != null) {
+            bgmBossClip = openClip(bossWav, -10.0f);
+        }
+        syncBgmPlayback();
+    }
+
+    private static byte[] readResourceBytes(String path) {
+        try (InputStream in = SoundManager.class.getResourceAsStream(path)) {
+            return in != null ? in.readAllBytes() : null;
+        } catch (IOException ignored) {
+            return null;
+        }
+    }
+
+    private static Clip openClip(byte[] wavBytes, float gainDb) {
+        try (AudioInputStream ais = AudioSystem.getAudioInputStream(new ByteArrayInputStream(wavBytes))) {
+            Clip clip = AudioSystem.getClip();
+            clip.open(ais);
+            if (clip.isControlSupported(FloatControl.Type.MASTER_GAIN)) {
+                FloatControl gain = (FloatControl) clip.getControl(FloatControl.Type.MASTER_GAIN);
+                float clamped = Math.max(gain.getMinimum(), Math.min(gain.getMaximum(), gainDb));
+                gain.setValue(clamped);
+            }
+            return clip;
+        } catch (UnsupportedAudioFileException | IOException | LineUnavailableException | IllegalArgumentException | SecurityException e) {
+            return null;
         }
     }
 
@@ -84,6 +233,48 @@ public final class SoundManager {
             case HURT -> 120_000_000L;
             default -> 40_000_000L;
         };
+    }
+
+    private void audioLoop() {
+        preloadWavAudio();
+        SourceDataLine synthLine = null;
+        try {
+            synthLine = AudioSystem.getSourceDataLine(FORMAT);
+            synthLine.open(FORMAT, 4096);
+            synthLine.start();
+        } catch (LineUnavailableException | SecurityException | IllegalArgumentException ignored) {
+            synthLine = null;
+        }
+
+        try {
+            while (true) {
+                SoundEffect effect = sfxQueue.take();
+                Clip[] pool = wavClips.get(effect);
+                if (pool != null) {
+                    int idx = clipCursor.getOrDefault(effect, 0);
+                    Clip clip = pool[idx];
+                    clipCursor.put(effect, (idx + 1) % pool.length);
+                    if (clip.isRunning()) {
+                        clip.stop();
+                    }
+                    clip.setFramePosition(0);
+                    clip.start();
+                    continue;
+                }
+                if (synthLine != null) {
+                    byte[] pcm = synthesize(effect, System.nanoTime());
+                    if (pcm != null) {
+                        synthLine.write(pcm, 0, pcm.length);
+                    }
+                }
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } finally {
+            if (synthLine != null) {
+                synthLine.close();
+            }
+        }
     }
 
     private byte[] synthesize(SoundEffect effect, long nowNs) {
@@ -152,20 +343,5 @@ public final class SoundManager {
             System.arraycopy(seg, 0, out, n * perNote * 2, seg.length);
         }
         return out;
-    }
-
-    private void audioLoop() {
-        try (SourceDataLine line = AudioSystem.getSourceDataLine(FORMAT)) {
-            line.open(FORMAT, 4096);
-            line.start();
-            while (true) {
-                byte[] data = queue.take();
-                line.write(data, 0, data.length);
-            }
-        } catch (LineUnavailableException | SecurityException | IllegalArgumentException e) {
-            // Audio device unavailable (e.g. headless CI) — degrade silently.
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        }
     }
 }

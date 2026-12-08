@@ -66,10 +66,12 @@ Mọi thông số gameplay nằm hoàn toàn trong [`src/main/resources/config/g
   - Sự kiện theo chu kỳ: **Ring Ambush** mỗi `50s`, **Elite Champion** mỗi `45s`, **Sky Meteor Hazards** (`RED_HAZARD`) mỗi `16s`.
   - **Cursed Altar** mỗi `65s`: đứng trong vòng tròn tím `3.0s` để triệu hồi Elite + đàn dơi và nhận ngay `+40 Gold` cùng `+1 Level`.
 - **Song ngữ Tiếng Việt / English (`I18n`, `Language`)**: Toàn bộ giao diện Menu, Shop, HUD, thẻ nâng cấp, vũ khí, thông báo chiến đấu và màn kết thúc hỗ trợ Tiếng Việt có dấu đầy đủ qua bundle UTF-8 (`messages_vi.properties` / `messages_en.properties`), chuyển trực tiếp bằng `[L]`.
-- **Bộ Sprite Pixel Art 48x48 cho 3 Hero (`CharacterSpriteBank`)**: Tải spritesheet 8 frame (`idle` 0..3 @ 220ms, `walk` 4..7 @ 120ms) từ `src/main/resources/assets/player_*_sheet.png`, dựng sẵn frame lật ngang và bóng mờ Dash trong VRAM để giữ tốc độ render 60+ FPS.
-- **Âm thanh tổng hợp (`SoundManager`) & Hiệu năng 60+ FPS**:
-  - Tổng hợp âm thanh thời gian thực qua `javax.sound.sampled` (thêm hiệu ứng `ULTIMATE`, `EXPLOSION`, `WARNING`) không cần file âm thanh ngoài.
-  - Đã tối ưu hóa Java2D VRAM surface & object pooling (`--bench`: `15.79 ms / frame` — `63.4 FPS` với 220 quái hỗn hợp + lava + hazard + chakram).
+- **Bộ Asset Pixel Art & Âm thanh hoàn chỉnh (Phần 1 → 6)**:
+  - **Nhân vật & Quái vật (`CharacterSpriteBank`, `EnemySpriteBank`)**: 3 Hero `48×48` (Idle + Walk + Dash ghosts), 8 Quái vật/Boss (`Slime`, `Bat`, `ShadowCharger`, `VolatileWisp`, `SkullMage`, `IronSentinel`, `CrimsonLich`, `BossGolem`) kèm vương miện Tinh Anh `16×16`.
+  - **Vũ khí, Đạn & Phép thuật (`FxSpriteBank`)**: 12 spritesheet pixel art cho *Magic Bolt*, *Void Ray*, *Orbit Blades*, *Tempest Ring*, *Chain Lightning*, *Runic Chakram*, *Blood Moon Glaive*, *Inferno Meteor*, *Lava Pool*, *Frost Nova*, *Ice Crystal*, *Enemy Ember*.
+  - **Bản đồ, Tế đàn, Vật phẩm & UI (`WorldSpriteBank`, `UiIconBank`)**: Gạch nền seamless `80×80` + cột đá `68×68` cho cả 3 bản đồ, Tế Đàn Nguyền Rủa `64×64` (4 frame), 3 cấp Ngọc XP `16×16`, Rương `36×36`, Nam châm `24×24`, Đồng vàng `16×16` và toàn bộ 15 icon UI `32×32` (vũ khí, bị động, cửa hàng).
+  - **Âm thanh PCM 16-bit WAV (`SoundManager`)**: 13 hiệu ứng SFX `.wav` thực (`44.1 kHz`) kết hợp 2 bản nhạc nền loop liền mạch (`bgm_battle.wav` tự chuyển sang `bgm_boss.wav` khi đụng Trung Boss / Boss), hỗ trợ fallback bộ tổng hợp nếu thiết bị không có mixer.
+  - **Hiệu năng 75+ FPS**: Tối ưu VRAM surface & `1:1` direct blit (`--bench`: `13.17 ms / frame` — **`75.9 FPS`** với 220 quái hỗn hợp + lava + hazard + chakram).
 
 ## Kiến trúc OOP
 Xem sơ đồ lớp chi tiết và bảng ánh xạ nguyên lý OOP / Design Patterns tại [`docs/uml-class-diagram.md`](docs/uml-class-diagram.md).
@@ -93,4 +95,4 @@ Xem sơ đồ lớp chi tiết và bảng ánh xạ nguyên lý OOP / Design Pat
 - `NewWeaponsTest`: boomerang `RunicChakram` 2 chiều, vũng dung nham `InfernoMeteor` + cháy, `FrostNova` đóng băng & `Absolute Zero` nổ mảnh băng.
 - `V2EnemiesAndBossTest`: laser húc `ShadowCharger`, nổ dây chuyền `VolatileWisp`, khiên định hướng `IronSentinel`, xoáy 6 cầu `CrimsonLich` và 3 Phase `BossGolem`.
 - `DifficultyAndAltarTest`: hệ số `NIGHTMARE`, bất tử thời gian của `ENDLESS`, nghi lễ `CursedAltar` và `[R]` Reroll trong `LevelUpState`.
-- `LocalizationAndAssetsTest`: tải đầy đủ 8 frame + ghost + portrait `48x48` cho 3 Hero, chuyển ngữ `EN ↔ VI` UTF-8 và lưu tùy chọn qua phím `[L]`.
+- `LocalizationAndAssetsTest`: tải đầy đủ toàn bộ asset Phần 1–6 (Hero, Enemy/Boss, FX, Bản đồ/Vật phẩm, 15 UI Icon, 15 file WAV âm thanh), chuyển ngữ `EN ↔ VI` UTF-8 và lưu tùy chọn qua phím `[L]`.

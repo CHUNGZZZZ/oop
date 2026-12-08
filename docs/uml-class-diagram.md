@@ -262,6 +262,30 @@ classDiagram
         +ghostFrame(CharacterClass cls, int idx, float dir)$ BufferedImage
         +portrait(CharacterClass cls)$ BufferedImage
     }
+    class EnemySpriteBank {
+        +hasSprites(EnemyType type)$ boolean
+        +frame(EnemyType type, float animTime, boolean hitFlash)$ BufferedImage
+        +eliteCrown()$ BufferedImage
+    }
+    class FxSpriteBank {
+        +has(Sheet s)$ boolean
+        +frame(Sheet s, float animTime)$ BufferedImage
+        +drawRotated(Graphics2D g, BufferedImage img, float x, float y, double angle)$
+    }
+    class WorldSpriteBank {
+        +floorTile(ArenaTheme theme)$ BufferedImage
+        +pillar(ArenaTheme theme)$ BufferedImage
+        +cursedAltarFrame(float animTime)$ BufferedImage
+        +xpGem(int tier)$ BufferedImage
+        +supplyChest()$ BufferedImage
+        +magnetOrb()$ BufferedImage
+        +goldCoin()$ BufferedImage
+    }
+    class UiIconBank {
+        +upgradeIcon(String upgradeId)$ BufferedImage
+        +weaponIcon(String weaponId)$ BufferedImage
+        +shopIcon(MetaStat stat)$ BufferedImage
+    }
     class Language {
         <<enumeration>>
         EN
@@ -334,6 +358,14 @@ classDiagram
     MetaProgression --> Language
     I18n --> Language
     Enemy o-- StatusEffect
+    Enemy ..> EnemySpriteBank
+    ArenaRenderer ..> WorldSpriteBank
+    HudRenderer ..> UiIconBank
+    ShopState ..> UiIconBank
+    LevelUpState ..> UiIconBank
+    Projectile ..> FxSpriteBank
+    ChakramProjectile ..> FxSpriteBank
+    GroundZone ..> FxSpriteBank
     StatusEffect <|.. BurnEffect
     StatusEffect <|.. SlowEffect
     StatusEffect <|.. StunEffect

@@ -7,6 +7,7 @@ import com.arcane.entity.enemy.Enemy;
 import com.arcane.entity.enemy.EnemyType;
 import com.arcane.fx.GlowCache;
 import com.arcane.fx.Palette;
+import com.arcane.fx.WorldSpriteBank;
 import com.arcane.system.I18n;
 
 import java.awt.BasicStroke;
@@ -106,12 +107,16 @@ public final class CursedAltar extends Entity {
         g.setStroke(RING_STROKE);
         g.drawOval(cx - r, cy - r, r * 2, r * 2);
 
-        // Center stone pedestal & skull sigil
-        g.setColor(new Color(32, 22, 54));
-        g.fillOval(cx - 14, cy - 14, 28, 28);
-        g.setColor(Palette.GOLD);
-        g.drawOval(cx - 14, cy - 14, 28, 28);
-        g.fillOval(cx - 5, cy - 5, 10, 10);
+        var shrine = WorldSpriteBank.cursedAltarFrame(anim);
+        if (shrine != null) {
+            g.drawImage(shrine, cx - shrine.getWidth() / 2, cy - shrine.getHeight() / 2, null);
+        } else {
+            g.setColor(new Color(32, 22, 54));
+            g.fillOval(cx - 14, cy - 14, 28, 28);
+            g.setColor(Palette.GOLD);
+            g.drawOval(cx - 14, cy - 14, 28, 28);
+            g.fillOval(cx - 5, cy - 5, 10, 10);
+        }
 
         float ratio = chargeRatio();
         if (ratio > 0f) {
