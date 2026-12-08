@@ -5,7 +5,9 @@ import com.arcane.core.Game;
 import com.arcane.core.GameConfig;
 import com.arcane.core.InputHandler;
 import com.arcane.entity.CharacterClass;
+import com.arcane.entity.enemy.EnemyType;
 import com.arcane.fx.CharacterSpriteBank;
+import com.arcane.fx.EnemySpriteBank;
 import com.arcane.system.DifficultyMode;
 import com.arcane.system.I18n;
 import com.arcane.system.Language;
@@ -50,6 +52,13 @@ class LocalizationAndAssetsTest {
         int walkIdx = CharacterSpriteBank.frameIndex(true, 0.25f);
         assertTrue(idleIdx >= 0 && idleIdx <= 3);
         assertTrue(walkIdx >= 4 && walkIdx <= 7);
+
+        for (EnemyType type : EnemyType.values()) {
+            assertTrue(EnemySpriteBank.hasSprites(type), "Missing spritesheet for " + type);
+            assertNotNull(EnemySpriteBank.frame(type, 0f, false));
+            assertNotNull(EnemySpriteBank.frame(type, 0.2f, true));
+        }
+        assertNotNull(EnemySpriteBank.eliteCrown());
     }
 
     @Test

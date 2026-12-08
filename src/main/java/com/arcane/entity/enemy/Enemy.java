@@ -5,6 +5,7 @@ import com.arcane.entity.Damageable;
 import com.arcane.entity.Entity;
 import com.arcane.entity.status.SlowEffect;
 import com.arcane.entity.status.StatusEffect;
+import com.arcane.fx.EnemySpriteBank;
 import com.arcane.fx.Palette;
 import com.arcane.fx.SpriteCache;
 
@@ -265,11 +266,12 @@ public abstract class Enemy extends Entity implements Damageable {
 
         renderStatusesUnder(g);
 
-        String key = spriteKey();
         int size = spriteSize();
-        BufferedImage img = hitFlashTimer > 0f
-                ? SpriteCache.flash(key, size, this::paintSprite)
-                : SpriteCache.get(key, size, this::paintSprite);
+        BufferedImage img = EnemySpriteBank.hasSprites(type)
+                ? EnemySpriteBank.frame(type, anim, hitFlashTimer > 0f)
+                : (hitFlashTimer > 0f
+                        ? SpriteCache.flash(spriteKey(), size, this::paintSprite)
+                        : SpriteCache.get(spriteKey(), size, this::paintSprite));
         float bob = isStunned() ? 0f : (float) Math.sin(anim * 7.5f) * 1.6f;
 
         if (elite) {
@@ -286,11 +288,16 @@ public abstract class Enemy extends Entity implements Damageable {
         if (elite) {
             int cx = Math.round(pos.x);
             int cy = Math.round(pos.y - radius * 1.35f - 8);
-            g.setColor(Palette.GOLD);
-            g.fillPolygon(
-                    new int[]{cx - 8, cx - 8, cx - 3, cx, cx + 3, cx + 8, cx + 8},
-                    new int[]{cy + 5, cy - 2, cy + 2, cy - 4, cy + 2, cy - 2, cy + 5},
-                    7);
+            BufferedImage crown = EnemySpriteBank.eliteCrown();
+            if (crown != null) {
+                g.drawImage(crown, cx - crown.getWidth() / 2, cy - crown.getHeight() / 2, null);
+            } else {
+                g.setColor(Palette.GOLD);
+                g.fillPolygon(
+                        new int[]{cx - 8, cx - 8, cx - 3, cx, cx + 3, cx + 8, cx + 8},
+                        new int[]{cy + 5, cy - 2, cy + 2, cy - 4, cy + 2, cy - 2, cy + 5},
+                        7);
+            }
         }
 
         if (!isBoss() && !isMiniBoss() && hp < maxHp && hp > 0) {
