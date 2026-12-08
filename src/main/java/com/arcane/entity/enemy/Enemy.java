@@ -28,7 +28,9 @@ import java.util.function.Consumer;
 public abstract class Enemy extends Entity implements Damageable {
     private static final float FLASH_DURATION = 0.12f;
     private static final Stroke ELITE_STROKE = new BasicStroke(2.2f);
+    private static final Stroke AURA_STROKE = new BasicStroke(1.6f);
     private static final Stroke STATUS_STROKE = new BasicStroke(2f);
+    private static final Color AURA_COLOR = new Color(201, 59, 75, 58);
 
     protected final EnemyType type;
     protected int hp;
@@ -43,6 +45,7 @@ public abstract class Enemy extends Entity implements Damageable {
     protected float knockVy;
     protected float anim;
     private float teleportTimer = 4.5f;
+    private boolean commanderBuffed;
     private boolean deathNotified;
     private Consumer<Enemy> onDeath;
     private final List<StatusEffect> statuses = new ArrayList<>(4);
@@ -114,6 +117,9 @@ public abstract class Enemy extends Entity implements Damageable {
             return;
         }
         int finalDamage = filterDamage(amount, isProjectile, srcX, srcY);
+        if (!elite && commanderBuffed) {
+            finalDamage = Math.max(1, Math.round(finalDamage * 0.75f));
+        }
         if (finalDamage <= 0) {
             return;
         }
@@ -180,7 +186,41 @@ public abstract class Enemy extends Entity implements Damageable {
         for (int i = 0; i < statuses.size(); i++) {
             mult *= statuses.get(i).speedMultiplier();
         }
+        if (!elite && commanderBuffed) {
+            mult *= 1.28f;
+        }
         return speed * mult;
+    }
+
+    public void setCommanderBuffed(boolean buffed) {
+        this.commanderBuffed = buffed;
+    }
+
+    public boolean isCommanderBuffed() {
+        return commanderBuffed;
+    }
+
+    public boolean isTreasureGoblin() {
+        return false;
+    }
+
+    public boolean isBurning() {
+        for (int i = 0; i < statuses.size(); i++) {
+            if ("burn".equals(statuses.get(i).id())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public boolean isChilledOrFrozen() {
+        for (int i = 0; i < statuses.size(); i++) {
+            String sid = statuses.get(i).id();
+            if ("slow".equals(sid) || "freeze".equals(sid)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** True while any active status stuns or freezes this enemy. */
@@ -240,7 +280,11 @@ public abstract class Enemy extends Entity implements Damageable {
         for (int i = statuses.size() - 1; i >= 0; i--) {
             StatusEffect s = statuses.get(i);
             s.tick(dt, this, world);
-            if (!alive || s.isExpired()) {
+            if (!alive) {
+                statuses.clear();
+                break;
+            }
+            if (s.isExpired() && i < statuses.size()) {
                 statuses.remove(i);
             }
         }
@@ -303,10 +347,20 @@ public abstract class Enemy extends Entity implements Damageable {
         g.fillOval(Math.round(pos.x - radius * 0.9f), Math.round(pos.y + radius * 0.6f), sw, sh);
 
         if (elite) {
+            int ar = 190;
+            g.setColor(AURA_COLOR);
+            g.setStroke(AURA_STROKE);
+            g.drawOval(Math.round(pos.x) - ar, Math.round(pos.y) - ar, ar * 2, ar * 2);
+
             int er = Math.round(radius + 6);
             g.setColor(affix.accent());
             g.setStroke(ELITE_STROKE);
             g.drawOval(Math.round(pos.x) - er, Math.round(pos.y) - er, er * 2, er * 2);
+        } else if (commanderBuffed) {
+            int cx = Math.round(pos.x);
+            int cy = Math.round(pos.y - radius - 14);
+            g.setColor(com.arcane.fx.PixelUi.CRIMSON);
+            g.fillPolygon(new int[]{cx, cx - 4, cx + 4}, new int[]{cy - 4, cy + 2, cy + 2}, 3);
         }
 
         renderStatusesUnder(g);

@@ -73,7 +73,7 @@ public final class LevelUpState implements GameState {
     }
 
     private void tryReroll() {
-        if (!playing.world().spendRunGold(rerollCost)) {
+        if (!playing.world().consumeFreeReroll() && !playing.world().spendRunGold(rerollCost)) {
             return;
         }
         List<Upgrade> fresh = game.upgradePool().roll(playing.world().player(), playing.world().rng());
@@ -127,11 +127,14 @@ public final class LevelUpState implements GameState {
             drawCard(g, choices.get(i), i, cx, cy, i == hoveredIndex);
         }
 
-        boolean canAfford = playing.world().runGold() >= rerollCost;
+        int freeLeft = playing.world().freeRerollsRemaining();
+        boolean canAfford = freeLeft > 0 || playing.world().runGold() >= rerollCost;
         Rectangle rb = rerollBounds();
-        String rLabel = I18n.tf("levelup.reroll", rerollCost, playing.world().runGold());
+        String rLabel = freeLeft > 0
+                ? I18n.tf("levelup.reroll_free", freeLeft)
+                : I18n.tf("levelup.reroll", rerollCost, playing.world().runGold());
         PixelUi.drawButton(g, rb.x, rb.y, rb.width, rb.height, rLabel, KEY_FONT,
-                canAfford ? PixelUi.GOLD : PixelUi.BORDER_STONE,
+                freeLeft > 0 ? PixelUi.JADE : (canAfford ? PixelUi.GOLD : PixelUi.BORDER_STONE),
                 canAfford && hoveredReroll, false);
     }
 

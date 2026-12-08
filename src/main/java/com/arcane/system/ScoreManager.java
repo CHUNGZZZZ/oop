@@ -70,6 +70,15 @@ public final class ScoreManager {
         return newBest;
     }
 
+    /** Resets all lifetime records back to a fresh profile and persists to disk. */
+    public void resetAll() {
+        bestTime = 0f;
+        bestKills = 0;
+        bestLevel = 1;
+        victories = 0;
+        save();
+    }
+
     private void save() {
         Properties p = new Properties();
         p.setProperty("bestTime", String.format(java.util.Locale.ROOT, "%.2f", bestTime));

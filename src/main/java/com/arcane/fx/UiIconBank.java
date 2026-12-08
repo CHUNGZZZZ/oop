@@ -1,6 +1,8 @@
 package com.arcane.fx;
 
 import com.arcane.system.MetaProgression;
+import com.arcane.system.RunConsumable;
+import com.arcane.system.StarterCharm;
 
 import javax.imageio.ImageIO;
 import java.awt.Graphics2D;
@@ -56,7 +58,7 @@ public final class UiIconBank {
             case "stat_hp" -> load("/assets/icon_passive_vitality.png");
             case "stat_speed" -> load("/assets/icon_passive_swift.png");
             case "stat_magnet" -> load("/assets/icon_passive_magnet.png");
-            case "stat_damage" -> load("/assets/icon_passive_empower.png");
+            case "stat_damage", "stat_crit" -> load("/assets/icon_passive_empower.png");
             case "stat_heal" -> load("/assets/icon_passive_heal.png");
             default -> null;
         };
@@ -87,6 +89,39 @@ public final class UiIconBank {
             case GREED -> load("/assets/icon_shop_greed.png");
             case REVIVAL -> load("/assets/icon_passive_heal.png");
             case ARMOR -> load("/assets/icon_passive_vitality.png");
+            case WISDOM -> load("/assets/icon_passive_magnet.png");
+            case PRECISION -> load("/assets/icon_passive_empower.png");
+            case ARSENAL -> load("/assets/icon_weapon_runic_chakram.png");
+        };
+    }
+
+    /** Returns the 32x32 icon for a pre-run consumable item. */
+    public static BufferedImage consumableIcon(RunConsumable item) {
+        if (item == null) {
+            return null;
+        }
+        return switch (item) {
+            case FURY_DRAUGHT -> load("/assets/icon_weapon_chain_lightning.png");
+            case FORGED_CORE -> load("/assets/icon_weapon_orbit_blades.png");
+            case AEGIS_TALISMAN -> load("/assets/icon_passive_vitality.png");
+            case XP_ELIXIR -> load("/assets/icon_passive_magnet.png");
+            case GOBLIN_LURE -> load("/assets/icon_shop_greed.png");
+            case BLACK_MARKET_PASS -> load("/assets/icon_shop_mastery.png");
+        };
+    }
+
+    /** Returns the 32x32 icon for a permanent Starter Charm. */
+    public static BufferedImage charmIcon(StarterCharm charm) {
+        if (charm == null) {
+            return null;
+        }
+        return switch (charm) {
+            case VAMPIRIC_FANG -> load("/assets/icon_passive_heal.png");
+            case STORM_BATTERY -> load("/assets/icon_weapon_chain_lightning.png");
+            case GLASS_CANNON -> load("/assets/icon_passive_empower.png");
+            case FROSTHEART_SEAL -> load("/assets/icon_weapon_frost_nova.png");
+            case GOLDEN_DICE -> load("/assets/icon_shop_greed.png");
+            case TITAN_BULWARK -> load("/assets/icon_shop_vitality.png");
         };
     }
 

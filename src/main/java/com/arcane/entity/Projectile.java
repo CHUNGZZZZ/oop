@@ -5,6 +5,7 @@ import com.arcane.entity.enemy.Enemy;
 import com.arcane.fx.FxSpriteBank;
 import com.arcane.fx.GlowCache;
 import com.arcane.fx.Palette;
+import com.arcane.weapon.Element;
 
 import java.awt.Color;
 import java.awt.Graphics2D;
@@ -100,6 +101,10 @@ public final class Projectile extends Entity {
 
     public String sourceWeaponId() {
         return sourceWeaponId;
+    }
+
+    public Element element() {
+        return appliesBurn ? Element.FIRE : Element.NONE;
     }
 
     /** Unit direction x of travel. */

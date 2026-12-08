@@ -2,12 +2,18 @@ package com.arcane.entity;
 
 import com.arcane.core.GameConfig;
 import com.arcane.core.World;
+import com.arcane.entity.enemy.Enemy;
+import com.arcane.entity.status.StunEffect;
+import com.arcane.fx.ArenaTheme;
 import com.arcane.fx.CharacterSpriteBank;
 import com.arcane.fx.GlowCache;
 import com.arcane.fx.HeroSkin;
 import com.arcane.fx.Palette;
 import com.arcane.fx.PixelUi;
+import com.arcane.system.FrenzySystem;
 import com.arcane.system.MetaProgression;
+import com.arcane.system.StarterCharm;
+import com.arcane.weapon.Element;
 import com.arcane.weapon.Weapon;
 
 import java.awt.AlphaComposite;
@@ -57,11 +63,27 @@ public final class Player extends Entity implements Damageable {
     private float speed;
     private float magnet;
     private float damageMultiplier = 1f;
+    private float critChance;
+    private float critMultiplier;
     private float invulnerable;
     private float moveX;
     private float moveY;
+    private float velX;
+    private float velY;
     private float facing = 1f;
     private float anim;
+
+    private final boolean vitalityCapstone;
+    private final boolean hasteCapstone;
+    private final boolean masteryCapstone;
+    private final boolean revivalCapstone;
+    private final boolean armorCapstone;
+    private final boolean precisionCapstone;
+    private final StarterCharm starterCharm;
+    private int aegisShields;
+    private float titanShieldTimer;
+    private float regenTimer;
+    private float phoenixBuffTimer;
 
     private float dashTimer;
     private float dashCooldownTimer;
@@ -71,6 +93,8 @@ public final class Player extends Entity implements Damageable {
     private float tempestTimer;
     private float tempestTickTimer;
     private final List<Afterimage> afterimages = new ArrayList<>();
+    private final Set<Enemy> dashZapped = new HashSet<>();
+    private final List<Enemy> dashBuf = new ArrayList<>(12);
 
     private final List<Weapon> weapons = new ArrayList<>();
     private final Set<String> passives = new HashSet<>();
@@ -99,13 +123,45 @@ public final class Player extends Entity implements Damageable {
         this.revivesRemaining = meta.revivesBonus(cfg);
         this.speed = cfg.f(pfx + ".speed") * meta.speedMultiplier(cfg);
         this.damageMultiplier = cfg.f(pfx + ".damage") + meta.damageBonus(cfg);
-        this.magnet = cfg.f(pfx + ".magnet");
+        this.magnet = cfg.f(pfx + ".magnet") + meta.magnetBonus(cfg);
         this.iframes = cfg.f("player.iframes");
+
+        this.vitalityCapstone = meta.hasCapstone(MetaProgression.MetaStat.VITALITY, cfg);
+        this.hasteCapstone = meta.hasCapstone(MetaProgression.MetaStat.HASTE, cfg);
+        this.masteryCapstone = meta.hasCapstone(MetaProgression.MetaStat.MASTERY, cfg);
+        this.revivalCapstone = meta.hasCapstone(MetaProgression.MetaStat.REVIVAL, cfg);
+        this.armorCapstone = meta.hasCapstone(MetaProgression.MetaStat.ARMOR, cfg);
+        this.precisionCapstone = meta.hasCapstone(MetaProgression.MetaStat.PRECISION, cfg);
+        this.starterCharm = meta.selectedCharm();
+
+        this.critChance = cfg.f(pfx + ".crit") + meta.critChanceBonus(cfg);
+        this.critMultiplier = cfg.f("crit.base_multiplier") + meta.critDamageBonus(cfg)
+                + (this.masteryCapstone ? 0.35f : 0f);
+
+        if (this.starterCharm == StarterCharm.GLASS_CANNON) {
+            this.maxHp = Math.max(30, Math.round(this.maxHp * 0.75f));
+            this.hp = this.maxHp;
+            this.damageMultiplier += 0.35f;
+            this.critChance += 0.10f;
+        } else if (this.starterCharm == StarterCharm.TITAN_BULWARK) {
+            this.maxHp += 50;
+            this.hp = this.maxHp;
+            this.armor += 3;
+            this.aegisShields = 1;
+        }
 
         this.dashSpeed = cfg.f("dash.speed");
         this.dashDuration = cfg.f("dash.duration");
-        this.dashCooldown = cfg.f("dash.cooldown");
+        this.dashCooldown = cfg.f("dash.cooldown") * meta.dashCooldownMultiplier(cfg);
         this.dashIframes = cfg.f("dash.iframes");
+    }
+
+    /** Applies unlocked Arena passive perks (e.g. Ember Ruins Crit bonus). */
+    public void applyArenaPerks(ArenaTheme theme) {
+        if (theme != null) {
+            critChance += theme.critChanceBonus();
+            critMultiplier += theme.critDamageBonus();
+        }
     }
 
     /** Sets the desired move direction; diagonals are normalised. */
@@ -141,6 +197,7 @@ public final class Player extends Entity implements Damageable {
         dashCooldownTimer = dashCooldown;
         invulnerable = Math.max(invulnerable, dashIframes);
         afterimageSpawnTimer = 0f;
+        dashZapped.clear();
         return true;
     }
 
@@ -167,6 +224,23 @@ public final class Player extends Entity implements Damageable {
         if (dashCooldownTimer > 0f) {
             dashCooldownTimer = Math.max(0f, dashCooldownTimer - dt);
         }
+        if (phoenixBuffTimer > 0f) {
+            phoenixBuffTimer = Math.max(0f, phoenixBuffTimer - dt);
+        }
+        if (vitalityCapstone && hp < maxHp) {
+            regenTimer += dt;
+            if (regenTimer >= 2.0f) {
+                regenTimer -= 2.0f;
+                heal(1);
+            }
+        }
+        if (starterCharm == StarterCharm.TITAN_BULWARK && aegisShields < 3) {
+            titanShieldTimer += dt;
+            if (titanShieldTimer >= 45.0f) {
+                titanShieldTimer -= 45.0f;
+                aegisShields++;
+            }
+        }
         if (tempestTimer > 0f) {
             tempestTimer = Math.max(0f, tempestTimer - dt);
             tempestTickTimer -= dt;
@@ -191,10 +265,25 @@ public final class Player extends Entity implements Damageable {
 
         if (dashTimer > 0f) {
             dashTimer = Math.max(0f, dashTimer - dt);
-            pos.x += dashDirX * dashSpeed * dt;
-            pos.y += dashDirY * dashSpeed * dt;
+            velX = dashDirX * dashSpeed;
+            velY = dashDirY * dashSpeed;
+            pos.x += velX * dt;
+            pos.y += velY * dt;
             if (dashDirX != 0f) {
                 facing = Math.signum(dashDirX);
+            }
+            if (hasteCapstone || starterCharm == StarterCharm.STORM_BATTERY) {
+                world.queryEnemies(pos.x, pos.y, 56f, dashBuf);
+                int zapDmg = Math.max(18, Math.round(28 * damageMultiplier()));
+                for (int i = 0; i < dashBuf.size(); i++) {
+                    Enemy foe = dashBuf.get(i);
+                    if (foe.isAlive() && dashZapped.add(foe)) {
+                        world.hurtEnemy(foe, zapDmg, 0f, 0f, true, "other", Element.LIGHTNING);
+                        if (hasteCapstone && foe.isAlive()) {
+                            foe.applyStatus(new StunEffect(0.65f));
+                        }
+                    }
+                }
             }
             afterimageSpawnTimer -= dt;
             if (afterimageSpawnTimer <= 0f) {
@@ -209,8 +298,10 @@ public final class Player extends Entity implements Damageable {
             }
         } else {
             float spd = tempestTimer > 0f ? speed * 1.8f : speed;
-            pos.x += moveX * spd * dt;
-            pos.y += moveY * spd * dt;
+            velX = moveX * spd;
+            velY = moveY * spd;
+            pos.x += velX * dt;
+            pos.y += velY * dt;
             if (moveX != 0f) {
                 facing = Math.signum(moveX);
             }
@@ -218,12 +309,14 @@ public final class Player extends Entity implements Damageable {
         clampTo(world.arenaSize());
     }
 
-    /** Updates every owned weapon scaled by Frenzy attack speed. */
+    /** Updates every owned weapon scaled by Frenzy, Weather Overdrive, and Phoenix Wrath. */
     public void updateWeapons(float dt, World world) {
         if (hp <= 0) {
             return;
         }
-        float weaponDt = dt * world.frenzy().attackSpeedMultiplier();
+        float phoenixSpd = phoenixBuffTimer > 0f ? 1.40f : 1f;
+        float weaponDt = dt * world.frenzy().attackSpeedMultiplier()
+                * world.weatherWeaponSpeedMultiplier() * phoenixSpd;
         for (int i = 0; i < weapons.size(); i++) {
             weapons.get(i).update(weaponDt, this, world);
         }
@@ -451,7 +544,107 @@ public final class Player extends Entity implements Damageable {
     }
 
     public float damageMultiplier() {
-        return damageMultiplier;
+        return phoenixBuffTimer > 0f ? damageMultiplier * 1.40f : damageMultiplier;
+    }
+
+    public void addCrit(float chanceDelta, float dmgDelta) {
+        critChance += chanceDelta;
+        critMultiplier += dmgDelta;
+    }
+
+    public float effectiveCritChance(FrenzySystem frenzy) {
+        float bonus = frenzy != null ? frenzy.rank().critChanceBonus() : 0f;
+        return Math.max(0f, Math.min(0.95f, critChance + bonus));
+    }
+
+    public float baseCritChance() {
+        return critChance;
+    }
+
+    public float critMultiplier() {
+        return critMultiplier;
+    }
+
+    public float velocityX() {
+        return velX;
+    }
+
+    public float velocityY() {
+        return velY;
+    }
+
+    public void grantInvulnerability(float duration) {
+        invulnerable = Math.max(invulnerable, duration);
+    }
+
+    public void addAegisShields(int count) {
+        if (count > 0) {
+            aegisShields = Math.min(9, aegisShields + count);
+        }
+    }
+
+    public boolean consumeAegisShield() {
+        if (aegisShields <= 0) {
+            return false;
+        }
+        aegisShields--;
+        return true;
+    }
+
+    public int aegisShields() {
+        return aegisShields;
+    }
+
+    public void reduceDashCooldown(float seconds) {
+        if (seconds > 0f && dashCooldownTimer > 0f) {
+            dashCooldownTimer = Math.max(0f, dashCooldownTimer - seconds);
+        }
+    }
+
+    public boolean hasPrecisionCapstone() {
+        return precisionCapstone;
+    }
+
+    public StarterCharm starterCharm() {
+        return starterCharm;
+    }
+
+    public void activatePhoenixWrath(float duration) {
+        phoenixBuffTimer = Math.max(phoenixBuffTimer, duration);
+    }
+
+    public float phoenixBuffTimer() {
+        return phoenixBuffTimer;
+    }
+
+    /** Pays a Blood Pact health cost (fails safely if HP <= 15). */
+    public boolean sacrificeHpFraction(float fraction) {
+        if (hp <= 15) {
+            return false;
+        }
+        int cost = Math.max(1, Math.round(hp * fraction));
+        hp = Math.max(1, hp - cost);
+        return true;
+    }
+
+    public boolean hasVitalityCapstone() {
+        return vitalityCapstone;
+    }
+
+    public boolean hasHasteCapstone() {
+        return hasteCapstone;
+    }
+
+    public boolean hasMasteryCapstone() {
+        return masteryCapstone;
+    }
+
+    public boolean hasRevivalCapstone() {
+        return revivalCapstone;
+    }
+
+    public boolean hasArmorCapstone() {
+        return armorCapstone;
     }
 
     /** Draws the weapons that render around the player (orbit blades, lightning, frost nova). */

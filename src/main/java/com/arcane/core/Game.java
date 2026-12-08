@@ -11,6 +11,7 @@ import com.arcane.state.GameOverState;
 import com.arcane.state.GameState;
 import com.arcane.state.LevelUpState;
 import com.arcane.state.MenuState;
+import com.arcane.state.MerchantState;
 import com.arcane.state.PausedState;
 import com.arcane.state.PlayingState;
 import com.arcane.state.SettingsState;
@@ -20,6 +21,7 @@ import com.arcane.state.VictoryState;
 import com.arcane.system.DifficultyMode;
 import com.arcane.system.GameSettings;
 import com.arcane.system.I18n;
+import com.arcane.system.MerchantDeal;
 import com.arcane.system.MetaProgression;
 import com.arcane.system.RunSnapshot;
 import com.arcane.system.SaveManager;
@@ -156,6 +158,17 @@ public final class Game {
 
     public void showLevelUp(PlayingState playing, List<Upgrade> choices) {
         states.setState(new LevelUpState(this, playing, choices));
+    }
+
+    public void showMerchant(PlayingState playing, List<MerchantDeal> deals) {
+        states.setState(new MerchantState(this, playing, deals));
+    }
+
+    /** Wipes all saved progress (Gold, Shop ranks, Classes, Skins, Bestiary, High Scores & Saves). */
+    public void resetAllProgress() {
+        meta.resetAll();
+        scores.resetAll();
+        saves.clear();
     }
 
     public void resume(PlayingState playing) {

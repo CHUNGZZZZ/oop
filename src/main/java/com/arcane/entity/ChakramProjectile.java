@@ -6,6 +6,7 @@ import com.arcane.entity.status.BurnEffect;
 import com.arcane.fx.FxSpriteBank;
 import com.arcane.fx.GlowCache;
 import com.arcane.fx.Palette;
+import com.arcane.weapon.Element;
 
 import java.awt.BasicStroke;
 import java.awt.Color;
@@ -93,7 +94,8 @@ public final class ChakramProjectile extends Entity {
         hitThisPass.add(e);
         float kx = evolved ? (pos.x - e.x()) * 1.2f : dirX * knockback;
         float ky = evolved ? (pos.y - e.y()) * 1.2f : dirY * knockback;
-        world.hurtEnemy(e, damage, kx, ky, evolved, sourceWeaponId);
+        world.hurtEnemy(e, damage, kx, ky, evolved, sourceWeaponId,
+                evolved ? Element.FIRE : Element.NONE);
         if (evolved && e.isAlive()) {
             e.applyStatus(new BurnEffect(2.5f, 0.5f, Math.max(2, damage / 4)));
         }

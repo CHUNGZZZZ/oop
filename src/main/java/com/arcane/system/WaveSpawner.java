@@ -253,7 +253,7 @@ public final class WaveSpawner {
         }
 
         // 6. Continuous escalating spawns
-        spawnBudget += dt * spawnRate(elapsedSec);
+        spawnBudget += dt * spawnRate(elapsedSec) * world.weatherSpawnMultiplier();
         while (spawnBudget >= 1.0f) {
             spawnBudget -= 1.0f;
             if (world.enemies().size() >= maxEnemies) {

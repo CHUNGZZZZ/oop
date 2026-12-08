@@ -19,17 +19,20 @@ class WaveSpawnerTest {
     private final GameConfig cfg = GameConfig.loadDefault();
 
     @Test
-    void spawnRateAndHpMultiplierFollowV2CurvedScaling() {
+    void spawnRateAndHpMultiplierFollowConfigCurvedScaling() {
         WaveSpawner spawner = new WaveSpawner(cfg, new com.arcane.entity.enemy.EnemyFactory(cfg));
-        assertEquals(2.8f, spawner.spawnRate(0f), 0.001f);
-        float expectedMid = 2.8f + (14.0f - 2.8f) * (float) Math.pow(0.5, 1.25);
+        float rStart = cfg.f("spawner.rate_start");
+        float rEnd = cfg.f("spawner.rate_end");
+        assertEquals(rStart, spawner.spawnRate(0f), 0.001f);
+        float expectedMid = rStart + (rEnd - rStart) * (float) Math.pow(0.5, 1.25);
         assertEquals(expectedMid, spawner.spawnRate(150f), 0.01f);
-        assertEquals(14.0f, spawner.spawnRate(300f), 0.001f);
+        assertEquals(rEnd, spawner.spawnRate(300f), 0.001f);
 
-        // Quadratic HP curve: 1 + 0.28*min + 0.08*min^2
+        float gLin = cfg.f("spawner.hp_growth_per_min");
+        float gQuad = cfg.f("spawner.hp_growth_quad");
         assertEquals(1.0f, spawner.hpMultiplier(0f), 0.001f);
-        assertEquals(1.36f, spawner.hpMultiplier(60f), 0.001f);
-        assertEquals(2.56f, spawner.hpMultiplier(180f), 0.001f);
+        assertEquals(1f + gLin + gQuad, spawner.hpMultiplier(60f), 0.001f);
+        assertEquals(1f + 3f * gLin + 9f * gQuad, spawner.hpMultiplier(180f), 0.001f);
     }
 
     @Test
@@ -38,10 +41,11 @@ class WaveSpawnerTest {
         WaveSpawner spawner = world.spawner();
         Rng rng = new Rng(123L);
 
-        // Before 25s only Slime spawns
+        // Before bat unlock only Slime spawns
+        float beforeBat = Math.max(1f, cfg.f("spawner.bat_time") - 1f);
         Set<EnemyType> early = new HashSet<>();
         for (int i = 0; i < 40; i++) {
-            early.add(spawner.pickType(15f, rng));
+            early.add(spawner.pickType(beforeBat, rng));
         }
         assertEquals(Set.of(EnemyType.SLIME), early);
 

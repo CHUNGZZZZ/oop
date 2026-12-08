@@ -2,6 +2,7 @@ package com.arcane.core;
 
 import com.arcane.audio.SoundEffect;
 import com.arcane.audio.SoundManager;
+import com.arcane.entity.BlackMarketMerchant;
 import com.arcane.entity.ChakramProjectile;
 import com.arcane.entity.CharacterClass;
 import com.arcane.entity.CursedAltar;
@@ -22,7 +23,9 @@ import com.arcane.entity.enemy.EliteAffix;
 import com.arcane.entity.enemy.Enemy;
 import com.arcane.entity.enemy.EnemyFactory;
 import com.arcane.entity.enemy.EnemyType;
+import com.arcane.entity.enemy.TreasureGoblin;
 import com.arcane.entity.enemy.VolatileWisp;
+import com.arcane.entity.status.FreezeEffect;
 import com.arcane.entity.status.FreezeEffect;
 import com.arcane.entity.status.StunEffect;
 import com.arcane.fx.ArenaTheme;
@@ -42,12 +45,17 @@ import com.arcane.system.ExperienceSystem;
 import com.arcane.system.FrenzySystem;
 import com.arcane.system.GameSettings;
 import com.arcane.system.I18n;
+import com.arcane.system.MerchantDeal;
 import com.arcane.system.MetaProgression;
+import com.arcane.system.RunConsumable;
 import com.arcane.system.RunSnapshot;
 import com.arcane.system.RunStats;
+import com.arcane.system.StarterCharm;
 import com.arcane.system.WaveSpawner;
+import com.arcane.system.WeatherEvent;
 import com.arcane.weapon.AstralOblivion;
 import com.arcane.weapon.ChainLightning;
+import com.arcane.weapon.Element;
 import com.arcane.weapon.FrostNova;
 import com.arcane.weapon.GlacialMaelstrom;
 import com.arcane.weapon.InfernoMeteor;
@@ -96,6 +104,16 @@ public final class World {
     private final int altarGoldReward;
     private final float fusionCoreRadius;
     private final float fusionCoreEliteDropChance;
+    private final float eliteAuraRadius;
+    private final float meltMult;
+    private final float superconductRadius;
+    private final float overloadRadius;
+    private final float goblinInterval;
+    private final float merchantInterval;
+    private final float merchantDuration;
+    private final float merchantRadius;
+    private final float weatherInterval;
+    private final float weatherDuration;
 
     private final Player player;
     private final Player player2;
@@ -121,12 +139,29 @@ public final class World {
     private final List<XpGem> gems = new ArrayList<>();
     private final List<DamageNumber> damageNumbers = new ArrayList<>();
     private final List<Enemy> scratchEnemies = new ArrayList<>(32);
+    private final List<Enemy> reactionBuf = new ArrayList<>(24);
 
     private BossGolem activeBoss;
     private CrimsonLich activeMiniBoss;
     private float elapsedTime;
     private float chestTimer;
     private float altarTimer;
+    private float goblinTimer;
+    private float merchantTimer;
+    private float weatherCooldownTimer;
+    private float weatherRemaining;
+    private float weatherMeteorTick;
+    private WeatherEvent activeWeather = WeatherEvent.NONE;
+    private WeatherEvent nextWeather = WeatherEvent.GOLDEN_OVERDRIVE;
+    private int iceShatterDepth;
+    private float hitStopTimer;
+    private float xpElixirTimer;
+    private float goblinGoldMult = 1f;
+    private float merchantDiscount = 1f;
+    private int freeRerollsRemaining;
+    private int vampiricKillCounter;
+    private final java.util.Set<RunConsumable> activeConsumables;
+    private List<MerchantDeal> pendingMerchantDeals;
     private int kills;
     private int runGold;
     private boolean bossDefeated;
@@ -187,22 +222,39 @@ public final class World {
         this.altarGoldReward = cfg.i("altar.gold_reward");
         this.fusionCoreRadius = cfg.f("fusion_core.radius");
         this.fusionCoreEliteDropChance = cfg.f("fusion_core.elite_drop_chance");
+        this.eliteAuraRadius = cfg.f("elite.aura_radius");
+        this.meltMult = cfg.f("reaction.melt_mult");
+        this.superconductRadius = cfg.f("reaction.superconduct_radius");
+        this.overloadRadius = cfg.f("reaction.overload_radius");
+        this.goblinInterval = cfg.f("goblin.spawn_interval");
+        this.merchantInterval = cfg.f("merchant.spawn_interval");
+        this.merchantDuration = cfg.f("merchant.duration");
+        this.merchantRadius = cfg.f("merchant.radius");
+        this.weatherInterval = cfg.f("weather.interval");
+        this.weatherDuration = cfg.f("weather.duration");
         this.chestTimer = chestInterval;
         this.altarTimer = altarInterval;
+        this.goblinTimer = this.meta.hasCapstone(MetaProgression.MetaStat.GREED, cfg)
+                ? goblinInterval * 0.55f : goblinInterval;
+        this.merchantTimer = merchantInterval;
+        this.weatherCooldownTimer = weatherInterval;
 
         float start = arenaSize / 2f;
         this.player = new Player(cfg, cls, this.meta, start - (coop ? 36f : 0f), start,
                 1, this.meta.selectedSkin());
         this.player.addWeapon(cls.createStarterWeapon(cfg));
+        this.player.applyArenaPerks(this.theme);
         if (coop) {
             CharacterClass p2Class = pickPartnerClass(cls);
             this.player2 = new Player(cfg, p2Class, this.meta, start + 36f, start, 2, HeroSkin.DEFAULT);
             this.player2.addWeapon(p2Class.createStarterWeapon(cfg));
+            this.player2.applyArenaPerks(this.theme);
             this.players = List.of(player, player2);
         } else {
             this.player2 = null;
             this.players = List.of(player);
         }
+        addRunGold(this.meta.startingGoldBonus(cfg));
         this.camera = new Camera(cfg.i("window.width"), cfg.i("window.height"));
         this.camera.follow(start, start, arenaSize);
 
@@ -214,8 +266,44 @@ public final class World {
         this.shake = new ScreenShake(cfg);
         this.shake.setEnabled(this.settings.screenShake());
 
+        this.freeRerollsRemaining = this.meta.freeRerollsBonus(cfg);
+        this.activeConsumables = this.meta.consumeEquippedConsumables();
+        applyShopLoadoutBonuses(start);
+
         generateObstacles(start, start);
         wireEvents();
+    }
+
+    private void applyShopLoadoutBonuses(float start) {
+        if (activeConsumables.contains(RunConsumable.FURY_DRAUGHT)) {
+            frenzy.addFury(cfg.f("fury.max"));
+        }
+        if (activeConsumables.contains(RunConsumable.FORGED_CORE)) {
+            player.addFusionCore();
+        }
+        if (activeConsumables.contains(RunConsumable.AEGIS_TALISMAN)) {
+            for (int i = 0; i < players.size(); i++) {
+                players.get(i).addAegisShields(3);
+            }
+        }
+        if (activeConsumables.contains(RunConsumable.XP_ELIXIR)) {
+            xpElixirTimer = 90f;
+        }
+        if (activeConsumables.contains(RunConsumable.GOBLIN_LURE)) {
+            goblinTimer = Math.min(goblinTimer, 15f);
+            goblinGoldMult = 1.5f;
+        }
+        if (activeConsumables.contains(RunConsumable.BLACK_MARKET_PASS)) {
+            merchantTimer = Math.min(merchantTimer, 20f);
+            merchantDiscount = 0.70f;
+        }
+        if (meta.hasCapstone(MetaProgression.MetaStat.WISDOM, cfg)) {
+            experience.addXp(experience.xpToNextLevel());
+        }
+        if (meta.hasCapstone(MetaProgression.MetaStat.ARSENAL, cfg)) {
+            float cx = Math.min(arenaSize - 80f, start + 92f);
+            pickups.add(new SupplyChest(cx, start, chestRadius, chestGold, chestHeal));
+        }
     }
 
     private CharacterClass pickPartnerClass(CharacterClass p1Class) {
@@ -258,10 +346,58 @@ public final class World {
 
     private void wireEvents() {
         events.subscribe(EventBus.EnemyKilledEvent.class, e -> {
+            if (e.enemy() instanceof TreasureGoblin gob) {
+                if (!gob.hasEscaped()) {
+                    kills++;
+                    int gobGold = Math.max(10, Math.round(cfg.i("goblin.gold_reward")
+                            * meta.goldMultiplier(cfg) * theme.goldMultiplier() * weatherGoldMultiplier()
+                            * goblinGoldMult * chestGoldMultiplier()));
+                    addRunGold(gobGold);
+                    sound.play(SoundEffect.VICTORY);
+                    particles.ring(e.x(), e.y(), PixelUi.GOLD, 28, 220f, 5f, 0.5f);
+                    for (int i = 0; i < 8; i++) {
+                        double a = (i / 8.0) * Math.PI * 2.0;
+                        gems.add(new XpGem(e.x() + (float) Math.cos(a) * 24f,
+                                e.y() + (float) Math.sin(a) * 24f, gemRadius, 5, gemPullSpeed, i));
+                    }
+                    if (rng.nextFloat() < 0.50f) {
+                        pickups.add(new FusionCore(e.x(), e.y(), fusionCoreRadius));
+                    }
+                    showBanner(I18n.tf("banner.goblin_killed", gobGold), PixelUi.GOLD, 2.8f);
+                }
+                return;
+            }
+
             kills++;
             meta.recordEnemyKill(e.enemy().type());
             boolean eliteOrBoss = e.enemy().isElite() || e.isBoss() || e.enemy().isMiniBoss();
             frenzy.onKill(eliteOrBoss);
+            if (meta.selectedCharm() == StarterCharm.STORM_BATTERY) {
+                frenzy.addFury(eliteOrBoss ? 3f : 0.75f);
+            }
+            if (meta.selectedCharm() == StarterCharm.VAMPIRIC_FANG) {
+                vampiricKillCounter++;
+                if (vampiricKillCounter >= 15) {
+                    vampiricKillCounter = 0;
+                    for (int pi = 0; pi < players.size(); pi++) {
+                        Player pl = players.get(pi);
+                        if (!pl.isDead()) {
+                            pl.heal(3);
+                        }
+                    }
+                }
+            }
+            if (eliteOrBoss) {
+                requestHitStop(0.038f);
+                if (player.hasVitalityCapstone()) {
+                    for (int pi = 0; pi < players.size(); pi++) {
+                        Player pl = players.get(pi);
+                        if (!pl.isDead()) {
+                            pl.heal(Math.max(8, Math.round(pl.maxHp() * 0.12f)));
+                        }
+                    }
+                }
+            }
             addRunGold(goldFor(e.enemy().type()));
             particles.burst(e.x(), e.y(), e.enemy().burstColor(), e.isBoss() ? 40 : 12,
                     50f, e.isBoss() ? 260f : 160f, 2.5f, e.isBoss() ? 7f : 4.5f, 0.45f, rng);
@@ -404,13 +540,22 @@ public final class World {
     }
 
     private void doIceShatter(Enemy dead, float x, float y, float sr, int sDmg, String sourceId) {
-        particles.ring(x, y, Palette.ARCANE_CYAN, 18, 210f, 4.5f, 0.35f);
-        queryEnemies(x, y, sr, scratchEnemies);
-        for (int i = 0; i < scratchEnemies.size(); i++) {
-            Enemy near = scratchEnemies.get(i);
-            if (near != dead && near.isAlive()) {
-                hurtEnemy(near, sDmg, 0f, 0f, true, sourceId);
+        if (iceShatterDepth >= 4) {
+            return;
+        }
+        iceShatterDepth++;
+        try {
+            particles.ring(x, y, Palette.ARCANE_CYAN, 18, 210f, 4.5f, 0.35f);
+            List<Enemy> targets = new ArrayList<>(16);
+            queryEnemies(x, y, sr, targets);
+            for (int i = 0; i < targets.size(); i++) {
+                Enemy near = targets.get(i);
+                if (near != dead && near.isAlive()) {
+                    hurtEnemy(near, sDmg, 0f, 0f, true, sourceId);
+                }
             }
+        } finally {
+            iceShatterDepth--;
         }
     }
 
@@ -446,7 +591,8 @@ public final class World {
             case CRIMSON_LICH -> cfg.i("gold.per_lich");
             case BOSS_GOLEM -> cfg.i("gold.per_boss");
         };
-        float mult = meta.goldMultiplier(cfg) * difficulty.goldMultiplier() * frenzy.rank().rewardMultiplier();
+        float mult = meta.goldMultiplier(cfg) * difficulty.goldMultiplier()
+                * frenzy.rank().rewardMultiplier() * theme.goldMultiplier() * weatherGoldMultiplier();
         return Math.max(1, Math.round(base * mult));
     }
 
@@ -456,6 +602,9 @@ public final class World {
             return;
         }
         elapsedTime += dt;
+        if (xpElixirTimer > 0f) {
+            xpElixirTimer = Math.max(0f, xpElixirTimer - dt);
+        }
         shake.setEnabled(settings.screenShake());
         if (bannerTimer > 0f) {
             bannerTimer = Math.max(0f, bannerTimer - dt);
@@ -483,9 +632,25 @@ public final class World {
                     spawnCursedAltarNearPlayer();
                 }
             }
+
+            goblinTimer -= dt;
+            if (goblinTimer <= 0f) {
+                goblinTimer = meta.hasCapstone(MetaProgression.MetaStat.GREED, cfg)
+                        ? goblinInterval * 0.55f : goblinInterval;
+                spawnTreasureGoblin();
+            }
+
+            merchantTimer -= dt;
+            if (merchantTimer <= 0f) {
+                merchantTimer = merchantInterval;
+                spawnBlackMarketMerchant();
+            }
+
+            updateWeather(dt);
         }
 
         spawner.update(dt, elapsedTime, this);
+        updateEliteCommanderAuras();
         for (int i = 0; i < players.size(); i++) {
             Player pl = players.get(i);
             pl.update(dt, this);
@@ -623,6 +788,146 @@ public final class World {
         return altar;
     }
 
+    /** Spawns a fleeing Golden Treasure Goblin near the player. */
+    public TreasureGoblin spawnTreasureGoblin() {
+        double a = rng.nextFloat() * Math.PI * 2.0;
+        float dist = rng.range(240f, 340f);
+        float margin = 140f;
+        float gx = Math.max(margin, Math.min(arenaSize - margin, player.x() + (float) Math.cos(a) * dist));
+        float gy = Math.max(margin, Math.min(arenaSize - margin, player.y() + (float) Math.sin(a) * dist));
+        int hp = Math.round(cfg.i("goblin.hp") * Math.max(1f, spawner.hpMultiplier(elapsedTime) * 0.7f));
+        TreasureGoblin gob = new TreasureGoblin(gx, gy, hp, cfg.f("goblin.speed"), cfg.f("goblin.lifetime"));
+        spawnEnemy(gob);
+        sound.play(SoundEffect.CHEST);
+        showBanner(I18n.t("banner.goblin_spawn"), PixelUi.GOLD, 2.8f);
+        return gob;
+    }
+
+    /** Spawns the timed Black-Market Peddler near the player. */
+    public BlackMarketMerchant spawnBlackMarketMerchant() {
+        double a = rng.nextFloat() * Math.PI * 2.0;
+        float dist = rng.range(220f, 360f);
+        float margin = 120f;
+        float mx = Math.max(margin, Math.min(arenaSize - margin, player.x() + (float) Math.cos(a) * dist));
+        float my = Math.max(margin, Math.min(arenaSize - margin, player.y() + (float) Math.sin(a) * dist));
+        BlackMarketMerchant peddler = new BlackMarketMerchant(mx, my, merchantRadius, merchantDuration);
+        pickups.add(peddler);
+        sound.play(SoundEffect.LEVEL_UP);
+        showBanner(I18n.t("banner.merchant_spawn"), PixelUi.AMETHYST, 2.8f);
+        return peddler;
+    }
+
+    public void openBlackMarket() {
+        this.pendingMerchantDeals = MerchantDeal.rollDeals(this);
+        sound.play(SoundEffect.CHEST);
+    }
+
+    public List<MerchantDeal> consumePendingMerchantDeals() {
+        List<MerchantDeal> out = pendingMerchantDeals;
+        pendingMerchantDeals = null;
+        return out;
+    }
+
+    /** Activates an arena weather event immediately (alternating automatically during runs). */
+    public void startWeatherEvent(WeatherEvent event) {
+        this.activeWeather = event != null ? event : WeatherEvent.NONE;
+        this.weatherRemaining = (this.activeWeather == WeatherEvent.NONE) ? 0f : weatherDuration;
+        this.weatherMeteorTick = 0.6f;
+        if (this.activeWeather != WeatherEvent.NONE) {
+            sound.play(SoundEffect.WARNING);
+            showBanner(this.activeWeather.title() + " — " + this.activeWeather.summary(),
+                    this.activeWeather.accent(), 3.2f);
+        }
+    }
+
+    private void updateWeather(float dt) {
+        if (activeWeather != WeatherEvent.NONE) {
+            weatherRemaining -= dt;
+            if (activeWeather == WeatherEvent.BLOOD_METEOR_STORM) {
+                weatherMeteorTick -= dt;
+                if (weatherMeteorTick <= 0f) {
+                    weatherMeteorTick = 0.95f;
+                    float margin = 90f;
+                    float hx = Math.max(margin, Math.min(arenaSize - margin, player.x() + rng.range(-260f, 260f)));
+                    float hy = Math.max(margin, Math.min(arenaSize - margin, player.y() + rng.range(-200f, 200f)));
+                    groundZones.add(new GroundZone(GroundZone.Kind.RED_HAZARD, hx, hy,
+                            78f, 26, 1.0f, "other", true));
+                }
+            }
+            if (weatherRemaining <= 0f) {
+                activeWeather = WeatherEvent.NONE;
+                weatherRemaining = 0f;
+            }
+        } else {
+            weatherCooldownTimer -= dt;
+            if (weatherCooldownTimer <= 0f) {
+                weatherCooldownTimer = weatherInterval;
+                startWeatherEvent(nextWeather);
+                nextWeather = (nextWeather == WeatherEvent.GOLDEN_OVERDRIVE)
+                        ? WeatherEvent.BLOOD_METEOR_STORM : WeatherEvent.GOLDEN_OVERDRIVE;
+            }
+        }
+    }
+
+    private void updateEliteCommanderAuras() {
+        float auraR2 = eliteAuraRadius * eliteAuraRadius;
+        for (int i = 0; i < enemies.size(); i++) {
+            enemies.get(i).setCommanderBuffed(false);
+        }
+        for (int i = 0; i < enemies.size(); i++) {
+            Enemy src = enemies.get(i);
+            if (!src.isAlive() || !src.isElite()) {
+                continue;
+            }
+            for (int j = 0; j < enemies.size(); j++) {
+                Enemy ally = enemies.get(j);
+                if (ally != src && ally.isAlive() && !ally.isElite() && !ally.isTreasureGoblin()) {
+                    if (Vector2.dist2(src.x(), src.y(), ally.x(), ally.y()) <= auraR2) {
+                        ally.setCommanderBuffed(true);
+                    }
+                }
+            }
+        }
+    }
+
+    public WeatherEvent activeWeather() {
+        return activeWeather;
+    }
+
+    public float weatherRemainingRatio() {
+        return weatherDuration <= 0f ? 0f : Math.max(0f, Math.min(1f, weatherRemaining / weatherDuration));
+    }
+
+    public float weatherWeaponSpeedMultiplier() {
+        return activeWeather == WeatherEvent.GOLDEN_OVERDRIVE ? 1.50f : 1.0f;
+    }
+
+    public float weatherSpawnMultiplier() {
+        return activeWeather == WeatherEvent.GOLDEN_OVERDRIVE ? 1.50f : 1.0f;
+    }
+
+    public float weatherGoldMultiplier() {
+        return activeWeather == WeatherEvent.GOLDEN_OVERDRIVE ? 2.00f : 1.0f;
+    }
+
+    public float weatherXpMultiplier() {
+        return activeWeather == WeatherEvent.BLOOD_METEOR_STORM ? 1.50f : 1.0f;
+    }
+
+    /** Queues a crisp micro hit-stop pause on boss/elite slay or ultimate triggers. */
+    public void requestHitStop(float seconds) {
+        this.hitStopTimer = Math.max(this.hitStopTimer, seconds);
+    }
+
+    /** Advances active hit-stop timer (called by {@link com.arcane.state.PlayingState}). */
+    public boolean tickHitStop(float dt) {
+        if (hitStopTimer <= 0f || isGameOver() || isVictory()) {
+            return false;
+        }
+        hitStopTimer = Math.max(0f, hitStopTimer - dt);
+        return true;
+    }
+
     /**
      * Triggers the equipped wizard class's active [Q] Ultimate for Player 1 if Fury is full.
      *
@@ -639,13 +944,15 @@ public final class World {
         }
         sound.play(SoundEffect.ULTIMATE);
         shake.addTrauma(0.55f);
+        requestHitStop(0.035f);
 
         switch (actor.characterClass()) {
             case ARCANIST -> {
-                queryEnemies(actor.x(), actor.y(), 320f, scratchEnemies);
+                List<Enemy> targets = new ArrayList<>(24);
+                queryEnemies(actor.x(), actor.y(), 320f, targets);
                 int dmg = Math.max(40, Math.round(120 * actor.damageMultiplier()));
-                for (int i = 0; i < scratchEnemies.size(); i++) {
-                    Enemy e = scratchEnemies.get(i);
+                for (int i = 0; i < targets.size(); i++) {
+                    Enemy e = targets.get(i);
                     float dx = e.x() - actor.x();
                     float dy = e.y() - actor.y();
                     float d = (float) Math.hypot(dx, dy);
@@ -666,11 +973,12 @@ public final class World {
                 showBanner(I18n.t("banner.ult.blade"), Palette.XP_GREEN, 2.2f);
             }
             case STORM_CALLER -> {
-                queryEnemies(actor.x(), actor.y(), 460f, scratchEnemies);
+                List<Enemy> targets = new ArrayList<>(24);
+                queryEnemies(actor.x(), actor.y(), 460f, targets);
                 int dmg = Math.max(50, Math.round(140 * actor.damageMultiplier()));
-                int count = Math.min(12, scratchEnemies.size());
+                int count = Math.min(12, targets.size());
                 for (int i = 0; i < count; i++) {
-                    Enemy e = scratchEnemies.get(i);
+                    Enemy e = targets.get(i);
                     hurtEnemy(e, dmg, 0f, 0f, true, "ultimate");
                     if (e.isAlive()) {
                         e.applyStatus(new StunEffect(0.8f));
@@ -681,10 +989,11 @@ public final class World {
                 showBanner(I18n.t("banner.ult.storm"), Palette.GOLD, 2.2f);
             }
             case SHADOW_REAPER -> {
-                queryEnemies(actor.x(), actor.y(), 340f, scratchEnemies);
+                List<Enemy> targets = new ArrayList<>(24);
+                queryEnemies(actor.x(), actor.y(), 340f, targets);
                 int dmg = Math.max(60, Math.round(165 * actor.damageMultiplier()));
-                for (int i = 0; i < scratchEnemies.size(); i++) {
-                    Enemy e = scratchEnemies.get(i);
+                for (int i = 0; i < targets.size(); i++) {
+                    Enemy e = targets.get(i);
                     hurtEnemy(e, dmg, 0f, 0f, true, "ultimate");
                 }
                 actor.heal(Math.max(10, Math.round(actor.maxHp() * 0.15f)));
@@ -724,16 +1033,36 @@ public final class World {
         events.publish(new EventBus.BossSpawnedEvent(boss));
     }
 
-    /** Applies damage + knockback to {@code e} (default source attribution). */
+    /** Applies damage + knockback to {@code e} (deterministic internal helper; no Crit/Reaction). */
     public void hurtEnemy(Enemy e, int amount, float kx, float ky, boolean big) {
-        hurtEnemy(e, amount, kx, ky, big, "other");
+        hurtEnemy(e, amount, kx, ky, big, "other", Element.NONE, false, false);
     }
 
     /** Applies damage + knockback to {@code e}, attributing dealt damage to {@code sourceWeaponId}. */
     public void hurtEnemy(Enemy e, int amount, float kx, float ky, boolean big, String sourceWeaponId) {
+        hurtEnemy(e, amount, kx, ky, big, sourceWeaponId, Element.NONE, false, false);
+    }
+
+    /** Applies elemental damage from weapons, rolling Crit & triggering v4.0 Elemental Reactions. */
+    public void hurtEnemy(Enemy e, int amount, float kx, float ky, boolean big,
+                          String sourceWeaponId, Element element) {
+        hurtEnemy(e, amount, kx, ky, big, sourceWeaponId, element, true, false);
+    }
+
+    private void hurtEnemy(Enemy e, int amount, float kx, float ky, boolean big,
+                           String sourceWeaponId, Element element, boolean allowCrit, boolean inReaction) {
         if (!e.isAlive() || amount <= 0) {
             return;
         }
+        boolean crit = false;
+        if (allowCrit && rng.nextFloat() < player.effectiveCritChance(frenzy)) {
+            crit = true;
+            amount = Math.max(1, Math.round(amount * player.critMultiplier()));
+        }
+        if (!inReaction && element != null && element != Element.NONE) {
+            amount = processElementalReactions(e, amount, element, sourceWeaponId);
+        }
+
         int before = e.hp();
         if (kx != 0f || ky != 0f) {
             e.applyKnockback(kx, ky);
@@ -741,23 +1070,64 @@ public final class World {
         e.takeDamage(amount);
         int dealt = Math.max(0, before - e.hp());
         runStats.recordDamage(sourceWeaponId, dealt);
+
+        if (crit && !inReaction && dealt > 0) {
+            if (player.hasPrecisionCapstone()) {
+                player.reduceDashCooldown(0.25f);
+                frenzy.addFury(3f);
+            }
+            if (player.hasMasteryCapstone()) {
+                int splashDmg = Math.max(1, Math.round(dealt * 0.35f));
+                List<Enemy> splashTargets = new ArrayList<>(12);
+                queryEnemies(e.x(), e.y(), 65f, splashTargets);
+                for (int i = 0; i < splashTargets.size(); i++) {
+                    Enemy near = splashTargets.get(i);
+                    if (near != e && near.isAlive()) {
+                        hurtEnemy(near, splashDmg, 0f, 0f, false, sourceWeaponId, Element.NONE, false, true);
+                    }
+                }
+            }
+        }
+
         if (settings.showDamageNumbers()) {
-            Color color = big ? Palette.GOLD : Color.WHITE;
-            damageNumbers.add(new DamageNumber(e.x(), e.y() - e.radius() - 4f, Integer.toString(amount), color, big));
+            Color color = crit ? PixelUi.MYTHIC : (big ? Palette.GOLD : Color.WHITE);
+            String label = crit ? (dealt + "!") : Integer.toString(dealt);
+            damageNumbers.add(new DamageNumber(e.x(), e.y() - e.radius() - 4f, label, color, big || crit));
         }
     }
 
-    /** Applies projectile damage with directional shield attenuation (default source attribution). */
+    /** Applies projectile damage with directional shield attenuation (no Crit/Reaction). */
     public void hurtEnemyFromProjectile(Enemy e, int amount, float srcX, float srcY, float kx, float ky) {
-        hurtEnemyFromProjectile(e, amount, srcX, srcY, kx, ky, "magic_bolt");
+        hurtEnemyFromProjectile(e, amount, srcX, srcY, kx, ky, "magic_bolt", Element.NONE, false);
     }
 
-    /** Applies projectile damage with directional shield attenuation and per-weapon stat attribution. */
+    /** Applies projectile damage with weapon attribution (no Crit/Reaction). */
     public void hurtEnemyFromProjectile(Enemy e, int amount, float srcX, float srcY,
                                         float kx, float ky, String sourceWeaponId) {
+        hurtEnemyFromProjectile(e, amount, srcX, srcY, kx, ky, sourceWeaponId, Element.NONE, false);
+    }
+
+    /** Applies elemental projectile damage with Crit & Elemental Reaction support. */
+    public void hurtEnemyFromProjectile(Enemy e, int amount, float srcX, float srcY,
+                                        float kx, float ky, String sourceWeaponId, Element element) {
+        hurtEnemyFromProjectile(e, amount, srcX, srcY, kx, ky, sourceWeaponId, element, true);
+    }
+
+    private void hurtEnemyFromProjectile(Enemy e, int amount, float srcX, float srcY,
+                                         float kx, float ky, String sourceWeaponId,
+                                         Element element, boolean allowCrit) {
         if (!e.isAlive() || amount <= 0) {
             return;
         }
+        boolean crit = false;
+        if (allowCrit && rng.nextFloat() < player.effectiveCritChance(frenzy)) {
+            crit = true;
+            amount = Math.max(1, Math.round(amount * player.critMultiplier()));
+        }
+        if (allowCrit && element != null && element != Element.NONE) {
+            amount = processElementalReactions(e, amount, element, sourceWeaponId);
+        }
+
         int before = e.hp();
         if (kx != 0f || ky != 0f) {
             e.applyKnockback(kx, ky);
@@ -765,10 +1135,90 @@ public final class World {
         e.takeProjectileDamage(amount, srcX, srcY, this);
         int dealt = Math.max(0, before - e.hp());
         runStats.recordDamage(sourceWeaponId, dealt);
-        if (settings.showDamageNumbers()) {
-            Color color = dealt < amount ? Palette.TEXT_DIM : Color.WHITE;
-            damageNumbers.add(new DamageNumber(e.x(), e.y() - e.radius() - 4f, Integer.toString(dealt), color, false));
+
+        if (crit && dealt > 0) {
+            if (player.hasPrecisionCapstone()) {
+                player.reduceDashCooldown(0.25f);
+                frenzy.addFury(3f);
+            }
+            if (player.hasMasteryCapstone()) {
+                int splashDmg = Math.max(1, Math.round(dealt * 0.35f));
+                List<Enemy> splashTargets = new ArrayList<>(12);
+                queryEnemies(e.x(), e.y(), 65f, splashTargets);
+                for (int i = 0; i < splashTargets.size(); i++) {
+                    Enemy near = splashTargets.get(i);
+                    if (near != e && near.isAlive()) {
+                        hurtEnemy(near, splashDmg, 0f, 0f, false, sourceWeaponId, Element.NONE, false, true);
+                    }
+                }
+            }
         }
+
+        if (settings.showDamageNumbers()) {
+            Color color = crit ? PixelUi.MYTHIC : (dealt < amount ? Palette.TEXT_DIM : Color.WHITE);
+            String label = crit ? (dealt + "!") : Integer.toString(dealt);
+            damageNumbers.add(new DamageNumber(e.x(), e.y() - e.radius() - 4f, label, color, crit));
+        }
+    }
+
+    private int processElementalReactions(Enemy target, int amount, Element element, String sourceWeaponId) {
+        float rxMult = theme.reactionDamageMultiplier() * meta.reactionDamageMultiplier(cfg)
+                * (meta.selectedCharm() == StarterCharm.FROSTHEART_SEAL ? 1.40f : 1f);
+        // 1. MELT: Fire + Chill/Freeze OR Ice + Burn -> 2.0x hit damage
+        if ((element == Element.FIRE && target.isChilledOrFrozen())
+                || (element == Element.ICE && target.isBurning())) {
+            int boosted = Math.max(amount + 1, Math.round(amount * meltMult * rxMult));
+            particles.burst(target.x(), target.y(), Color.WHITE, 8, 50f, 150f, 2f, 4f, 0.32f, rng);
+            if (settings.showDamageNumbers()) {
+                damageNumbers.add(new DamageNumber(target.x(), target.y() - target.radius() - 34f,
+                        I18n.t("reaction.melt"), PixelUi.MYTHIC, true));
+            }
+            return boosted;
+        }
+        // 2. SUPERCONDUCT: Lightning + Chill/Freeze -> AoE stun shockwave
+        if (element == Element.LIGHTNING && target.isChilledOrFrozen()) {
+            particles.ring(target.x(), target.y(), PixelUi.FROST, 18, 220f, 4.5f, 0.35f);
+            int aoEDmg = Math.max(12, Math.round(amount * 0.65f * rxMult));
+            List<Enemy> scTargets = new ArrayList<>(16);
+            queryEnemies(target.x(), target.y(), superconductRadius, scTargets);
+            for (int i = 0; i < scTargets.size(); i++) {
+                Enemy near = scTargets.get(i);
+                if (near != target && near.isAlive()) {
+                    hurtEnemy(near, aoEDmg, 0f, 0f, false, sourceWeaponId, Element.NONE, false, true);
+                    if (near.isAlive()) {
+                        near.applyStatus(new StunEffect(0.6f));
+                    }
+                }
+            }
+            if (settings.showDamageNumbers()) {
+                damageNumbers.add(new DamageNumber(target.x(), target.y() - target.radius() - 34f,
+                        I18n.t("reaction.superconduct"), PixelUi.FROST, true));
+            }
+        }
+        // 3. OVERLOAD: Lightning + Burn OR Fire + Stun -> Plasma explosion + knockback
+        if ((element == Element.LIGHTNING && target.isBurning())
+                || (element == Element.FIRE && target.isStunned())) {
+            particles.ring(target.x(), target.y(), PixelUi.MYTHIC, 22, 240f, 5f, 0.38f);
+            int aoEDmg = Math.max(18, Math.round(amount * 0.85f * rxMult));
+            List<Enemy> ovTargets = new ArrayList<>(16);
+            queryEnemies(target.x(), target.y(), overloadRadius, ovTargets);
+            for (int i = 0; i < ovTargets.size(); i++) {
+                Enemy near = ovTargets.get(i);
+                if (near.isAlive()) {
+                    float dx = near.x() - target.x();
+                    float dy = near.y() - target.y();
+                    float d = (float) Math.hypot(dx, dy);
+                    float kx = d > 1f ? (dx / d) * 210f : 0f;
+                    float ky = d > 1f ? (dy / d) * 210f : 0f;
+                    hurtEnemy(near, aoEDmg, kx, ky, true, sourceWeaponId, Element.NONE, false, true);
+                }
+            }
+            if (settings.showDamageNumbers()) {
+                damageNumbers.add(new DamageNumber(target.x(), target.y() - target.radius() - 34f,
+                        I18n.t("reaction.overload"), PixelUi.CRIMSON, true));
+            }
+        }
+        return amount;
     }
 
     /** Hurts Player 1 if not invulnerable and notifies listeners. */
@@ -781,18 +1231,32 @@ public final class World {
         if (target == null || amount <= 0 || target.isInvulnerable() || target.isDead()) {
             return;
         }
+        if (target.consumeAegisShield()) {
+            target.grantInvulnerability(0.55f);
+            sound.play(SoundEffect.DASH);
+            particles.ring(target.x(), target.y(), PixelUi.FROST, 20, 190f, 4.5f, 0.35f);
+            if (settings.showDamageNumbers()) {
+                damageNumbers.add(new DamageNumber(target.x(), target.y() - 28f,
+                        I18n.t("hud.aegis_block"), PixelUi.FROST, true));
+            }
+            return;
+        }
         int before = target.hp();
         target.takeDamage(amount);
         int dealt = Math.max(0, before - target.hp());
         if (target.isDead() && target.tryPhoenixRevive()) {
             sound.play(SoundEffect.ULTIMATE);
             shake.addTrauma(0.6f);
+            if (target.hasRevivalCapstone()) {
+                target.activatePhoenixWrath(10.0f);
+            }
             particles.ring(target.x(), target.y(), PixelUi.MYTHIC, 34, 290f, 6f, 0.5f);
             particles.ring(target.x(), target.y(), PixelUi.GOLD, 24, 210f, 5f, 0.45f);
-            queryEnemies(target.x(), target.y(), 240f, scratchEnemies);
+            List<Enemy> novaTargets = new ArrayList<>(24);
+            queryEnemies(target.x(), target.y(), 240f, novaTargets);
             int novaDmg = Math.max(50, Math.round(95 * target.damageMultiplier()));
-            for (int i = 0; i < scratchEnemies.size(); i++) {
-                Enemy en = scratchEnemies.get(i);
+            for (int i = 0; i < novaTargets.size(); i++) {
+                Enemy en = novaTargets.get(i);
                 float dx = en.x() - target.x();
                 float dy = en.y() - target.y();
                 float d = (float) Math.hypot(dx, dy);
@@ -802,6 +1266,32 @@ public final class World {
             }
             showBanner(I18n.t("banner.phoenix_revive"), PixelUi.MYTHIC, 2.8f);
             return;
+        }
+        if (!target.isDead() && target.hasArmorCapstone() && dealt > 0) {
+            particles.ring(target.x(), target.y(), PixelUi.FROST, 16, 175f, 4f, 0.3f);
+            List<Enemy> thornTargets = new ArrayList<>(16);
+            queryEnemies(target.x(), target.y(), 115f, thornTargets);
+            int thornDmg = Math.max(25, Math.round(35 * target.damageMultiplier()));
+            for (int i = 0; i < thornTargets.size(); i++) {
+                Enemy en = thornTargets.get(i);
+                float dx = en.x() - target.x();
+                float dy = en.y() - target.y();
+                float d = (float) Math.hypot(dx, dy);
+                float kx = d > 1f ? (dx / d) * 240f : 0f;
+                float ky = d > 1f ? (dy / d) * 240f : 0f;
+                hurtEnemy(en, thornDmg, kx, ky, true, "other", Element.NONE, false, true);
+            }
+        }
+        if (!target.isDead() && dealt > 0 && meta.selectedCharm() == StarterCharm.FROSTHEART_SEAL) {
+            particles.ring(target.x(), target.y(), PixelUi.FROST, 18, 185f, 4.5f, 0.32f);
+            List<Enemy> frostTargets = new ArrayList<>(16);
+            queryEnemies(target.x(), target.y(), 125f, frostTargets);
+            for (int i = 0; i < frostTargets.size(); i++) {
+                Enemy en = frostTargets.get(i);
+                if (en.isAlive()) {
+                    en.applyStatus(new FreezeEffect(1.2f));
+                }
+            }
         }
         if (settings.showDamageNumbers()) {
             damageNumbers.add(new DamageNumber(target.x(), target.y() - 26f, "-" + dealt, Palette.HP_RED, true));
@@ -871,14 +1361,44 @@ public final class World {
         return false;
     }
 
-    /** Adds XP from a collected gem (scaled by Combat Frenzy) and publishes LevelUpEvents. */
+    /** Adds XP from a collected gem (scaled by Frenzy, Arena perk & Weather) and publishes LevelUpEvents. */
     public void collectXp(int amount) {
         sound.play(SoundEffect.GEM);
-        int scaled = amount > 0 ? Math.max(1, Math.round(amount * frenzy.rank().rewardMultiplier())) : 0;
+        float xpMult = frenzy.rank().rewardMultiplier() * theme.xpMultiplier() * weatherXpMultiplier()
+                * meta.xpMultiplier(cfg) * (xpElixirTimer > 0f ? 1.5f : 1f);
+        int scaled = amount > 0 ? Math.max(1, Math.round(amount * xpMult)) : 0;
         int gained = experience.addXp(scaled);
         for (int i = 0; i < gained; i++) {
             events.publish(new EventBus.LevelUpEvent(experience.level()));
         }
+    }
+
+    public int freeRerollsRemaining() {
+        return freeRerollsRemaining;
+    }
+
+    public boolean consumeFreeReroll() {
+        if (freeRerollsRemaining <= 0) {
+            return false;
+        }
+        freeRerollsRemaining--;
+        return true;
+    }
+
+    public float merchantDiscount() {
+        return merchantDiscount;
+    }
+
+    public float chestGoldMultiplier() {
+        return meta.selectedCharm() == StarterCharm.GOLDEN_DICE ? 1.30f : 1f;
+    }
+
+    public float xpElixirTimer() {
+        return xpElixirTimer;
+    }
+
+    public java.util.Set<RunConsumable> activeConsumables() {
+        return java.util.Collections.unmodifiableSet(activeConsumables);
     }
 
     /** Forces every XP crystal in the arena to fly toward the player. */

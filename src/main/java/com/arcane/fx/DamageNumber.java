@@ -8,8 +8,8 @@ import java.awt.Graphics2D;
 
 /** Floating damage or heal number that pops upward and fades out. */
 public final class DamageNumber {
-    private static final Font NORMAL_FONT = new Font("SansSerif", Font.BOLD, 15);
-    private static final Font CRIT_FONT = new Font("SansSerif", Font.BOLD, 19);
+    private static final Font NORMAL_FONT = PixelUi.bold(14);
+    private static final Font CRIT_FONT = PixelUi.bold(19);
 
     private float x;
     private float y;

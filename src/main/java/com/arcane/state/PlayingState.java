@@ -8,6 +8,7 @@ import com.arcane.entity.Player;
 import com.arcane.fx.PixelUi;
 import com.arcane.system.Achievement;
 import com.arcane.system.DifficultyMode;
+import com.arcane.system.MerchantDeal;
 import com.arcane.upgrade.Upgrade;
 
 import java.awt.Font;
@@ -97,6 +98,9 @@ public final class PlayingState implements GameState {
             }
         }
 
+        if (world.tickHitStop(dt)) {
+            return;
+        }
         world.update(dt);
 
         boolean bossActive = world.activeBoss() != null || world.activeMiniBoss() != null;
@@ -113,6 +117,11 @@ public final class PlayingState implements GameState {
             boolean newBest = finishRun(true);
             game.sound().play(SoundEffect.VICTORY);
             game.showVictory(world, newBest);
+            return;
+        }
+        List<MerchantDeal> deals = world.consumePendingMerchantDeals();
+        if (deals != null && !deals.isEmpty()) {
+            game.showMerchant(this, deals);
             return;
         }
         if (world.experience().consumeLevelUp()) {

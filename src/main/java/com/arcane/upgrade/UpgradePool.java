@@ -72,6 +72,8 @@ public final class UpgradePool {
         float speedBonus = cfg.f("stat.speed_bonus");
         float magnetBonus = cfg.f("stat.magnet_bonus");
         float damageBonus = cfg.f("stat.damage_bonus");
+        float critChanceBonus = cfg.f("stat.crit_chance_bonus");
+        float critDamageBonus = cfg.f("stat.crit_damage_bonus");
         int healAmount = cfg.i("stat.heal");
         String passiveTag = I18n.t("upgrade.tag.passive");
 
@@ -91,6 +93,10 @@ public final class UpgradePool {
                 "stat_damage", I18n.t("stat.damage.name"),
                 I18n.tf("stat.damage.desc", Math.round(damageBonus * 100)),
                 passiveTag, Palette.GOLD, p -> p.addDamageFraction(damageBonus)));
+        candidates.add(new StatBoost(
+                "stat_crit", I18n.t("stat.crit.name"),
+                I18n.tf("stat.crit.desc", Math.round(critChanceBonus * 100), Math.round(critDamageBonus * 100)),
+                passiveTag, com.arcane.fx.PixelUi.MYTHIC, p -> p.addCrit(critChanceBonus, critDamageBonus)));
 
         if (player.hp() < player.maxHp()) {
             candidates.add(new StatBoost(

@@ -3,6 +3,7 @@ package com.arcane.entity.enemy;
 import com.arcane.core.Vector2;
 import com.arcane.core.World;
 import com.arcane.entity.EnemyProjectile;
+import com.arcane.entity.GroundZone;
 import com.arcane.entity.Player;
 import com.arcane.fx.GlowCache;
 import com.arcane.fx.Palette;
@@ -162,6 +163,7 @@ public final class BossGolem extends Enemy {
                 float vy = (float) Math.sin(a) * 245f;
                 world.addEnemyProjectile(new EnemyProjectile(pos.x, pos.y, vx, vy, 8f, 14, 3.2f));
             }
+            world.addGroundZone(new GroundZone(GroundZone.Kind.RED_HAZARD, pos.x, pos.y, 72f, 22, 1.05f));
             if (world.enemies().size() < 360) {
                 float hpScale = world.spawner().hpMultiplier(world.elapsedTime());
                 Enemy wisp = world.enemyFactory().create(

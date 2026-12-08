@@ -7,6 +7,7 @@ import com.arcane.entity.enemy.Enemy;
 import com.arcane.entity.status.BurnEffect;
 import com.arcane.fx.FxSpriteBank;
 import com.arcane.fx.Palette;
+import com.arcane.weapon.Element;
 
 import java.awt.AlphaComposite;
 import java.awt.BasicStroke;
@@ -30,21 +31,28 @@ public final class GroundZone extends Entity {
     private final int damage;
     private final float maxDuration;
     private final String sourceWeaponId;
+    private final boolean hurtsEnemies;
     private float remaining;
     private float tickTimer;
     private float anim;
     private final List<Enemy> hitBuffer = new ArrayList<>(16);
 
     public GroundZone(Kind kind, float x, float y, float radius, int damage, float duration) {
-        this(kind, x, y, radius, damage, duration, "inferno_meteor");
+        this(kind, x, y, radius, damage, duration, "inferno_meteor", false);
     }
 
     public GroundZone(Kind kind, float x, float y, float radius, int damage, float duration, String sourceWeaponId) {
+        this(kind, x, y, radius, damage, duration, sourceWeaponId, false);
+    }
+
+    public GroundZone(Kind kind, float x, float y, float radius, int damage, float duration,
+                      String sourceWeaponId, boolean hurtsEnemies) {
         super(x, y, radius);
         this.kind = kind;
         this.damage = Math.max(1, damage);
         this.maxDuration = Math.max(0.1f, duration);
         this.sourceWeaponId = sourceWeaponId != null ? sourceWeaponId : "inferno_meteor";
+        this.hurtsEnemies = hurtsEnemies;
         this.remaining = this.maxDuration;
         this.tickTimer = 0.25f;
     }
@@ -61,7 +69,7 @@ public final class GroundZone extends Entity {
                 for (int i = 0; i < hitBuffer.size(); i++) {
                     Enemy e = hitBuffer.get(i);
                     if (e.isAlive()) {
-                        world.hurtEnemy(e, damage, 0f, 0f, false, sourceWeaponId);
+                        world.hurtEnemy(e, damage, 0f, 0f, false, sourceWeaponId, Element.FIRE);
                         e.applyStatus(new BurnEffect(2.0f, 0.5f, Math.max(2, damage / 2)));
                     }
                 }
@@ -79,6 +87,16 @@ public final class GroundZone extends Entity {
                     Player p = players.get(i);
                     if (!p.isDead() && Vector2.dist(pos.x, pos.y, p.x(), p.y()) <= radius + p.radius() * 0.6f) {
                         world.damagePlayer(p, damage);
+                    }
+                }
+                if (hurtsEnemies) {
+                    world.queryEnemies(pos.x, pos.y, radius, hitBuffer);
+                    int blastEnemyDmg = Math.max(90, damage * 4);
+                    for (int i = 0; i < hitBuffer.size(); i++) {
+                        Enemy e = hitBuffer.get(i);
+                        if (e.isAlive()) {
+                            world.hurtEnemy(e, blastEnemyDmg, 0f, 0f, true, "other", Element.FIRE);
+                        }
                     }
                 }
             }

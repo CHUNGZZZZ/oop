@@ -7,6 +7,7 @@ import com.arcane.core.GameLoop;
 import com.arcane.core.InputHandler;
 import com.arcane.core.World;
 import com.arcane.entity.CharacterClass;
+import com.arcane.entity.BlackMarketMerchant;
 import com.arcane.entity.CursedAltar;
 import com.arcane.entity.FusionCore;
 import com.arcane.entity.GroundZone;
@@ -19,6 +20,7 @@ import com.arcane.entity.enemy.EliteAffix;
 import com.arcane.entity.enemy.Enemy;
 import com.arcane.entity.enemy.EnemyType;
 import com.arcane.entity.status.BurnEffect;
+import com.arcane.entity.status.FreezeEffect;
 import com.arcane.entity.status.SlowEffect;
 import com.arcane.fx.ArenaTheme;
 import com.arcane.fx.Palette;
@@ -27,11 +29,14 @@ import com.arcane.state.PlayingState;
 import com.arcane.system.Achievement;
 import com.arcane.system.DifficultyMode;
 import com.arcane.system.GameSettings;
+import com.arcane.system.MerchantDeal;
 import com.arcane.system.MetaProgression;
 import com.arcane.system.SaveManager;
 import com.arcane.system.ScoreManager;
+import com.arcane.system.WeatherEvent;
 import com.arcane.weapon.AstralOblivion;
 import com.arcane.weapon.ChainLightning;
+import com.arcane.weapon.Element;
 import com.arcane.weapon.FrostNova;
 import com.arcane.weapon.GlacialMaelstrom;
 import com.arcane.weapon.InfernoMeteor;
@@ -115,10 +120,29 @@ public final class Main {
             }
             saveShot(game, outDir.resolve("menu.png"));
 
-            // 2. Shop screen (6 Permanent Blessings + 2 Arenas + Shadow Reaper)
-            game.showShop();
+            // 2. Shop screens (v4.1 Grand Arcane Emporium — all 4 tabs!)
+            meta.addGold(900);
+            meta.buyConsumable(com.arcane.system.RunConsumable.FURY_DRAUGHT, cfg);
+            meta.buyConsumable(com.arcane.system.RunConsumable.AEGIS_TALISMAN, cfg);
+            meta.buyOrToggleCharm(com.arcane.system.StarterCharm.VAMPIRIC_FANG, cfg);
+
+            com.arcane.state.ShopState shopState = new com.arcane.state.ShopState(game);
+            game.states().setState(shopState);
+            shopState.setActiveTab(com.arcane.state.ShopState.Tab.BLESSINGS);
             game.update(1f / 60f);
             saveShot(game, outDir.resolve("shop.png"));
+
+            shopState.setActiveTab(com.arcane.state.ShopState.Tab.CONSUMABLES);
+            game.update(1f / 60f);
+            saveShot(game, outDir.resolve("shop_consumables.png"));
+
+            shopState.setActiveTab(com.arcane.state.ShopState.Tab.CHARMS);
+            game.update(1f / 60f);
+            saveShot(game, outDir.resolve("shop_charms.png"));
+
+            shopState.setActiveTab(com.arcane.state.ShopState.Tab.UNLOCKS);
+            game.update(1f / 60f);
+            saveShot(game, outDir.resolve("shop_unlocks.png"));
 
             // 2b. New v3.0 Screens: Settings, Bestiary, Achievements
             game.showSettings(null);
@@ -271,6 +295,33 @@ public final class Main {
                 game.update(1f / 60f);
             }
             saveShot(game, outDir.resolve("coop_fusion.png"));
+
+            // 9c. v4.0 Arcane Cataclysm showcase (Golden Overdrive Weather + Treasure Goblin + Black Market + Elemental Reactions)
+            PlayingState cataclysm = game.startNewRun(4040L, CharacterClass.STORM_CALLER,
+                    ArenaTheme.OBSIDIAN_SANCTUM, DifficultyMode.STANDARD, false);
+            World v4 = cataclysm.world();
+            v4.addRunGold(85);
+            v4.startWeatherEvent(WeatherEvent.GOLDEN_OVERDRIVE);
+            v4.spawnTreasureGoblin();
+            v4.spawnBlackMarketMerchant();
+            Enemy aurElite = v4.enemyFactory().create(EnemyType.SHADOW_CHARGER,
+                    v4.player().x() - 170f, v4.player().y() + 45f, 1.5f);
+            aurElite.makeElite(4.0f, 1.25f, EliteAffix.EXPLOSIVE);
+            v4.spawnEnemy(aurElite);
+            Enemy foil = v4.enemyFactory().create(EnemyType.IRON_SENTINEL,
+                    v4.player().x() - 110f, v4.player().y() + 75f, 1.5f);
+            v4.spawnEnemy(foil);
+            foil.applyStatus(new FreezeEffect(3f));
+            v4.hurtEnemy(foil, 38, 0f, 0f, true, "inferno_meteor", Element.FIRE);
+            for (int i = 0; i < 16; i++) {
+                game.update(1f / 60f);
+            }
+            saveShot(game, outDir.resolve("v4_cataclysm.png"));
+
+            // 9d. v4.0 Black-Market Merchant screen
+            game.showMerchant(cataclysm, MerchantDeal.rollDeals(v4));
+            game.update(1f / 60f);
+            saveShot(game, outDir.resolve("merchant.png"));
 
             // 10. Game Over screen
             PlayingState losing = game.startNewRun(77L);

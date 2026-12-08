@@ -67,8 +67,8 @@ public final class CrimsonLich extends Enemy {
         if (volleyTimer <= 0f) {
             volleyTimer = volleyCooldown;
             spiralOffset += 0.45f;
-            for (int i = 0; i < 6; i++) {
-                double a = spiralOffset + (i * Math.PI * 2.0) / 6.0;
+            for (int i = 0; i < 8; i++) {
+                double a = spiralOffset + (i * Math.PI * 2.0) / 8.0;
                 float vx = (float) Math.cos(a) * projectileSpeed;
                 float vy = (float) Math.sin(a) * projectileSpeed;
                 world.addEnemyProjectile(new EnemyProjectile(pos.x, pos.y, vx, vy, 7.5f, projectileDamage, 3.6f));

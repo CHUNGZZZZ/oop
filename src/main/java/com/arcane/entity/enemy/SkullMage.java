@@ -53,7 +53,10 @@ public final class SkullMage extends Enemy {
         fireTimer -= dt;
         if (fireTimer <= 0f && d <= preferredRange * 1.35f && d > 1f) {
             fireTimer = fireCooldown;
-            double baseAngle = Math.atan2(dy, dx);
+            float leadT = Math.min(0.55f, d / Math.max(1f, projectileSpeed));
+            float aimX = p.x() + p.velocityX() * leadT;
+            float aimY = p.y() + p.velocityY() * leadT;
+            double baseAngle = Math.atan2(aimY - pos.y, aimX - pos.x);
             for (int k = -1; k <= 1; k++) {
                 double angle = baseAngle + k * 0.22;
                 float vx = (float) Math.cos(angle) * projectileSpeed;

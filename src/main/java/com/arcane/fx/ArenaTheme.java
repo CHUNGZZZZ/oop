@@ -77,6 +77,35 @@ public enum ArenaTheme {
         return I18n.t("theme." + name().toLowerCase(Locale.ROOT));
     }
 
+    /** Localized gameplay passive perk for this arena environment. */
+    public String perkSummary() {
+        return I18n.t("theme." + name().toLowerCase(Locale.ROOT) + ".perk");
+    }
+
+    public float xpMultiplier() {
+        return this == OBSIDIAN_SANCTUM ? 1.10f : 1.0f;
+    }
+
+    public float freezeSlowMultiplier() {
+        return this == FROZEN_CRYPT ? 1.30f : 1.0f;
+    }
+
+    public float reactionDamageMultiplier() {
+        return this == FROZEN_CRYPT ? 1.25f : 1.0f;
+    }
+
+    public float critChanceBonus() {
+        return this == EMBER_RUINS ? 0.10f : 0.0f;
+    }
+
+    public float critDamageBonus() {
+        return this == EMBER_RUINS ? 0.25f : 0.0f;
+    }
+
+    public float goldMultiplier() {
+        return this == EMBER_RUINS ? 1.25f : 1.0f;
+    }
+
     public String costKey() {
         return costKey;
     }

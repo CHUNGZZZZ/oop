@@ -56,7 +56,7 @@ public final class CollisionSystem {
                 }
                 p.registerHit(e);
                 world.hurtEnemyFromProjectile(e, p.damage(), p.x(), p.y(),
-                        p.dirX() * p.knockback(), p.dirY() * p.knockback(), p.sourceWeaponId());
+                        p.dirX() * p.knockback(), p.dirY() * p.knockback(), p.sourceWeaponId(), p.element());
                 if (p.appliesBurn() && e.isAlive()) {
                     int tickDmg = Math.max(1, Math.round(burnDps * burnTick));
                     e.applyStatus(new BurnEffect(burnDuration, burnTick, tickDmg));
@@ -130,7 +130,7 @@ public final class CollisionSystem {
                 grid.query(pl.x(), pl.y(), pl.radius(), candidates);
                 for (int i = 0; i < candidates.size(); i++) {
                     Enemy e = candidates.get(i);
-                    if (e.isAlive()) {
+                    if (e.isAlive() && !e.isTreasureGoblin()) {
                         world.damagePlayer(pl, e.contactDamage());
                         e.onHitPlayer(world);
                         break;

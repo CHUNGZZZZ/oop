@@ -9,6 +9,7 @@ import com.arcane.system.DifficultyMode;
 import com.arcane.system.ExperienceSystem;
 import com.arcane.system.FrenzySystem;
 import com.arcane.system.I18n;
+import com.arcane.system.WeatherEvent;
 import com.arcane.weapon.Weapon;
 
 import java.awt.Color;
@@ -29,20 +30,21 @@ public final class HudRenderer {
     private static final Font SMALL_FONT = PixelUi.bold(11);
     private static final Font CHIP_FONT = PixelUi.bold(11);
 
-    /** Renders full v3.0 HUD directly from {@link World}. */
+    /** Renders full v4.0 HUD directly from {@link World}. */
     public void render(Graphics2D g, int width, int height, World world, int fps, boolean muted) {
         int rushWave = world.difficulty().isBossRush() ? world.spawner().bossRushWave() : 0;
         renderFull(g, width, height, world.player(), world.player2(), world.experience(), world.frenzy(),
                 world.elapsedTime(), world.winTime(), world.kills(), world.runGold(),
-                world.theme(), world.difficulty(), rushWave, world.activeBoss(), world.activeMiniBoss(),
-                fps, muted);
+                world.theme(), world.difficulty(), rushWave, world.activeWeather(),
+                world.weatherRemainingRatio(), world.activeBoss(), world.activeMiniBoss(), fps, muted);
     }
 
     /** Backwards-compatible overload with default theme/gold/frenzy values. */
     public void render(Graphics2D g, int width, int height, Player player, ExperienceSystem xp,
                        float elapsedSec, float winSec, int kills, BossGolem boss, int fps) {
         renderFull(g, width, height, player, null, xp, null, elapsedSec, winSec, kills, 0,
-                ArenaTheme.OBSIDIAN_SANCTUM, DifficultyMode.STANDARD, 0, boss, null, fps, true);
+                ArenaTheme.OBSIDIAN_SANCTUM, DifficultyMode.STANDARD, 0, WeatherEvent.NONE, 0f,
+                boss, null, fps, true);
     }
 
     /** Backwards-compatible v1.5 overload. */
@@ -50,7 +52,7 @@ public final class HudRenderer {
                        float elapsedSec, float winSec, int kills, int runGold,
                        ArenaTheme theme, BossGolem boss, int fps, boolean muted) {
         renderFull(g, width, height, player, null, xp, null, elapsedSec, winSec, kills, runGold,
-                theme, DifficultyMode.STANDARD, 0, boss, null, fps, muted);
+                theme, DifficultyMode.STANDARD, 0, WeatherEvent.NONE, 0f, boss, null, fps, muted);
     }
 
     /** Backwards-compatible v2.0 overload. */
@@ -59,13 +61,14 @@ public final class HudRenderer {
                        ArenaTheme theme, DifficultyMode difficulty, BossGolem boss,
                        CrimsonLich miniBoss, int fps, boolean muted) {
         renderFull(g, width, height, player, null, xp, frenzy, elapsedSec, winSec, kills, runGold,
-                theme, difficulty, 0, boss, miniBoss, fps, muted);
+                theme, difficulty, 0, WeatherEvent.NONE, 0f, boss, miniBoss, fps, muted);
     }
 
     private void renderFull(Graphics2D g, int width, int height, Player player, Player player2,
                             ExperienceSystem xp, FrenzySystem frenzy, float elapsedSec, float winSec,
                             int kills, int runGold, ArenaTheme theme, DifficultyMode difficulty,
-                            int bossRushWave, BossGolem boss, CrimsonLich miniBoss, int fps, boolean muted) {
+                            int bossRushWave, WeatherEvent weather, float weatherRatio,
+                            BossGolem boss, CrimsonLich miniBoss, int fps, boolean muted) {
         // 1. Top full-width segmented pixel XP bar
         PixelUi.drawBar(g, 0, 0, width, 12, xp.progress(), PixelUi.JADE, PixelUi.BG_DARK, 12);
 
@@ -164,6 +167,30 @@ public final class HudRenderer {
             }
             PixelUi.drawPanel(g, chipX, chipY, cw, 24, PixelUi.PANEL_FILL, PixelUi.MYTHIC, false);
             PixelUi.drawCentered(g, coreTxt, chipX + cw / 2, chipY + 16, CHIP_FONT, PixelUi.MYTHIC);
+            chipX += cw + 6;
+        }
+        if (player.aegisShields() > 0) {
+            String shTxt = I18n.tf("hud.aegis", player.aegisShields());
+            g.setFont(CHIP_FONT);
+            int sw = g.getFontMetrics().stringWidth(shTxt) + 16;
+            if (chipX > 14 && chipX + sw > maxChipRight) {
+                chipX = 14;
+                chipY += 26;
+            }
+            PixelUi.drawPanel(g, chipX, chipY, sw, 24, PixelUi.PANEL_FILL, PixelUi.FROST, false);
+            PixelUi.drawCentered(g, shTxt, chipX + sw / 2, chipY + 16, CHIP_FONT, PixelUi.FROST);
+            chipX += sw + 6;
+        }
+        if (player.phoenixBuffTimer() > 0f) {
+            String wTxt = I18n.tf("hud.wrath", (int) Math.ceil(player.phoenixBuffTimer()));
+            g.setFont(CHIP_FONT);
+            int ww = g.getFontMetrics().stringWidth(wTxt) + 16;
+            if (chipX > 14 && chipX + ww > maxChipRight) {
+                chipX = 14;
+                chipY += 26;
+            }
+            PixelUi.drawPanel(g, chipX, chipY, ww, 24, PixelUi.PANEL_FILL, PixelUi.GOLD, false);
+            PixelUi.drawCentered(g, wTxt, chipX + ww / 2, chipY + 16, CHIP_FONT, PixelUi.GOLD);
         }
 
         // 4. Top-center Timer / Boss Rush Wave & Kills + Gold stone plaque
@@ -185,6 +212,18 @@ public final class HudRenderer {
         PixelUi.drawCentered(g, timeStr, width / 2, 40, TIMER_FONT, timerCol);
         PixelUi.drawCentered(g, I18n.tf("hud.kills_gold", kills, runGold),
                 width / 2, 59, LABEL_FONT, PixelUi.GOLD);
+
+        if (weather != null && weather != WeatherEvent.NONE) {
+            int ww = 290;
+            int wx = (width - ww) / 2;
+            PixelUi.drawPanel(g, wx, 72, ww, 26, PixelUi.PANEL_FILL, weather.accent(), false);
+            PixelUi.drawCentered(g, weather.title(), width / 2, 87, SMALL_FONT, weather.accent());
+            int barW = Math.round((ww - 16) * Math.max(0f, Math.min(1f, weatherRatio)));
+            if (barW > 0) {
+                g.setColor(weather.accent());
+                g.fillRect(wx + 8, 93, barW, 2);
+            }
+        }
 
         // 5. Top-right status strip + Combat Frenzy card
         String modeTag = (difficulty != null ? difficulty.displayName() : DifficultyMode.STANDARD.displayName()).toUpperCase();

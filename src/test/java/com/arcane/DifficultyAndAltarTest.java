@@ -34,7 +34,7 @@ class DifficultyAndAltarTest {
         World nightmare = new World(cfg, 41L, CharacterClass.ARCANIST, ArenaTheme.OBSIDIAN_SANCTUM,
                 DifficultyMode.NIGHTMARE, MetaProgression.inMemory(), SoundManager.disabled());
         assertEquals(1.50f, nightmare.spawner().hpMultiplier(0f), 0.001f);
-        assertEquals(2.8f * 1.25f, nightmare.spawner().spawnRate(0f), 0.001f);
+        assertEquals(cfg.f("spawner.rate_start") * 1.25f, nightmare.spawner().spawnRate(0f), 0.001f);
 
         World endless = new World(cfg, 42L, CharacterClass.ARCANIST, ArenaTheme.OBSIDIAN_SANCTUM,
                 DifficultyMode.ENDLESS, MetaProgression.inMemory(), SoundManager.disabled());

@@ -101,9 +101,9 @@ public final class GlacialMaelstrom extends Weapon {
                     float len = (float) Math.hypot(dx, dy);
                     float kx = len > 0.001f ? (dx / len) * 160f : 0f;
                     float ky = len > 0.001f ? (dy / len) * 160f : 0f;
-                    world.hurtEnemy(e, bDmg, kx, ky, true, id);
+                    world.hurtEnemy(e, bDmg, kx, ky, true, id, Element.ICE);
                     if (e.isAlive()) {
-                        e.applyStatus(new SlowEffect(2.5f, 0.45f));
+                        e.applyStatus(new SlowEffect(2.5f * world.theme().freezeSlowMultiplier(), 0.45f));
                     }
                     bladeHits.put(e, 0.25f);
                 }
@@ -121,9 +121,9 @@ public final class GlacialMaelstrom extends Weapon {
                     if (!e.isAlive()) {
                         continue;
                     }
-                    world.hurtEnemy(e, nDmg, 0f, 0f, true, id);
+                    world.hurtEnemy(e, nDmg, 0f, 0f, true, id, Element.ICE);
                     if (e.isAlive()) {
-                        e.applyStatus(new FreezeEffect(2.4f));
+                        e.applyStatus(new FreezeEffect(2.4f * world.theme().freezeSlowMultiplier()));
                     }
                 }
                 waveAnimTimer = 0.35f;
@@ -168,10 +168,10 @@ public final class GlacialMaelstrom extends Weapon {
         }
 
         if (waveAnimTimer > 0f) {
-            float progress = 1f - (waveAnimTimer / 0.35f);
+            float progress = Math.max(0f, Math.min(1f, 1f - (waveAnimTimer / 0.35f)));
             int wr = Math.max(18, Math.round(novaRadius * progress));
             Composite old = g.getComposite();
-            g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, Math.max(0f, 1f - progress)));
+            g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, Math.max(0f, Math.min(1f, 1f - progress))));
             var novaSprite = FxSpriteBank.frameByIndex(FxSpriteBank.Sheet.FROST_NOVA, Math.min(3, (int) (progress * 4f)));
             if (novaSprite != null) {
                 int s = Math.max(48, Math.round(wr * 1.4f));

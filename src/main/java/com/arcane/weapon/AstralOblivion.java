@@ -104,7 +104,7 @@ public final class AstralOblivion extends Weapon {
         for (int i = 0; i < lightningJumps && cur != null; i++) {
             visited.add(cur);
             pts.add(new Vector2(cur.x(), cur.y()));
-            world.hurtEnemy(cur, boltDmg, 0f, 0f, true, id);
+            world.hurtEnemy(cur, boltDmg, 0f, 0f, true, id, Element.LIGHTNING);
             if (cur.isAlive()) {
                 cur.applyStatus(new StunEffect(0.55f));
             }
@@ -141,7 +141,8 @@ public final class AstralOblivion extends Weapon {
         Composite old = g.getComposite();
         for (int i = 0; i < arcs.size(); i++) {
             Arc a = arcs.get(i);
-            g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, Math.max(0f, a.life / 0.24f)));
+            float alpha = Math.max(0f, Math.min(1f, a.life / 0.24f));
+            g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, alpha));
             for (int p = 0; p + 1 < a.pts.size(); p++) {
                 Vector2 u = a.pts.get(p);
                 Vector2 v = a.pts.get(p + 1);

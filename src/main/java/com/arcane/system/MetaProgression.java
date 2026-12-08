@@ -25,14 +25,17 @@ import java.util.Set;
  * hero skins, achievements, Bestiary lifetime kills, language, and co-op preference.
  */
 public final class MetaProgression {
-    /** Permanent passive stats purchasable in the Arcane Shop. */
+    /** Permanent passive stats purchasable in Tab 1 of the Grand Arcane Emporium. */
     public enum MetaStat {
-        VITALITY("Arcane Vitality", "+15 Max HP per rank", "meta.vitality"),
+        VITALITY("Arcane Vitality", "+18 Max HP per rank", "meta.vitality"),
         HASTE("Windstride", "+5% Move Speed per rank", "meta.haste"),
         MASTERY("Spell Mastery", "+8% All Damage per rank", "meta.mastery"),
         GREED("Scholar's Greed", "+20% Gold Earned per rank", "meta.greed"),
         REVIVAL("Phoenix Revival", "+1 Extra Revive per run", "meta.revival"),
-        ARMOR("Rune Armor", "-2 Incoming Damage per rank", "meta.armor");
+        ARMOR("Rune Armor", "-2 Incoming Damage per rank", "meta.armor"),
+        WISDOM("Arcane Wisdom", "+10% XP Gain per rank", "meta.wisdom"),
+        PRECISION("Deadly Focus", "+4% Crit & +10% Crit Dmg per rank", "meta.precision"),
+        ARSENAL("Runic Forge", "+10% Reaction Dmg & Free Rerolls", "meta.arsenal");
 
         private final String displayName;
         private final String summary;
@@ -50,6 +53,10 @@ public final class MetaProgression {
 
         public String summary() {
             return I18n.t(configPrefix + ".summary");
+        }
+
+        public String capstoneSummary() {
+            return I18n.t(configPrefix + ".capstone");
         }
 
         public String configPrefix() {
@@ -73,10 +80,14 @@ public final class MetaProgression {
     private final Set<HeroSkin> unlockedSkins = EnumSet.of(HeroSkin.DEFAULT);
     private final Set<Achievement> unlockedAchievements = EnumSet.noneOf(Achievement.class);
     private final Map<EnemyType, Integer> bestiaryKills = new EnumMap<>(EnemyType.class);
+    private final Map<RunConsumable, Integer> consumableCounts = new EnumMap<>(RunConsumable.class);
+    private final Set<RunConsumable> equippedConsumables = EnumSet.noneOf(RunConsumable.class);
+    private final Set<StarterCharm> unlockedCharms = EnumSet.noneOf(StarterCharm.class);
 
     private ArenaTheme selectedTheme = ArenaTheme.OBSIDIAN_SANCTUM;
     private CharacterClass selectedClass = CharacterClass.ARCANIST;
     private HeroSkin selectedSkin = HeroSkin.DEFAULT;
+    private StarterCharm selectedCharm;
     private DifficultyMode selectedDifficulty = DifficultyMode.STANDARD;
     private Language selectedLanguage;
     private boolean coopEnabled;
@@ -97,6 +108,9 @@ public final class MetaProgression {
         }
         for (EnemyType t : EnemyType.values()) {
             bestiaryKills.put(t, 0);
+        }
+        for (RunConsumable item : RunConsumable.values()) {
+            consumableCounts.put(item, 0);
         }
         load();
     }
@@ -140,6 +154,31 @@ public final class MetaProgression {
             }
             for (EnemyType t : EnemyType.values()) {
                 bestiaryKills.put(t, Math.max(0, Integer.parseInt(p.getProperty("bestiary." + t.name(), "0"))));
+            }
+            equippedConsumables.clear();
+            for (RunConsumable item : RunConsumable.values()) {
+                int cnt = Math.max(0, Integer.parseInt(p.getProperty("consumable." + item.name(), "0")));
+                consumableCounts.put(item, cnt);
+                if (cnt > 0 && Boolean.parseBoolean(p.getProperty("consumable.equip." + item.name(), "false"))) {
+                    equippedConsumables.add(item);
+                }
+            }
+            unlockedCharms.clear();
+            for (StarterCharm charm : StarterCharm.values()) {
+                if (Boolean.parseBoolean(p.getProperty("charm." + charm.name(), "false"))) {
+                    unlockedCharms.add(charm);
+                }
+            }
+            try {
+                String savedCharm = p.getProperty("selectedCharm", "");
+                if (!savedCharm.isEmpty()) {
+                    StarterCharm parsed = StarterCharm.valueOf(savedCharm);
+                    selectedCharm = unlockedCharms.contains(parsed) ? parsed : null;
+                } else {
+                    selectedCharm = null;
+                }
+            } catch (IllegalArgumentException ignored) {
+                selectedCharm = null;
             }
 
             try {
@@ -204,6 +243,19 @@ public final class MetaProgression {
                 p.setProperty("bestiary." + t.name(), Integer.toString(count));
             }
         }
+        for (RunConsumable item : RunConsumable.values()) {
+            int cnt = consumableCounts.getOrDefault(item, 0);
+            if (cnt > 0) {
+                p.setProperty("consumable." + item.name(), Integer.toString(cnt));
+            }
+            if (equippedConsumables.contains(item) && cnt > 0) {
+                p.setProperty("consumable.equip." + item.name(), "true");
+            }
+        }
+        for (StarterCharm charm : unlockedCharms) {
+            p.setProperty("charm." + charm.name(), "true");
+        }
+        p.setProperty("selectedCharm", selectedCharm != null ? selectedCharm.name() : "");
         p.setProperty("selectedTheme", selectedTheme.name());
         p.setProperty("selectedClass", selectedClass.name());
         p.setProperty("selectedSkin", selectedSkin.name());
@@ -245,7 +297,52 @@ public final class MetaProgression {
         if (lv >= max) {
             return -1;
         }
-        return cfg.i(stat.configPrefix() + ".cost") + lv * cfg.i(stat.configPrefix() + ".step");
+        int base = cfg.i(stat.configPrefix() + ".cost");
+        if (stat == MetaStat.REVIVAL) {
+            return base + lv * cfg.i(stat.configPrefix() + ".step");
+        }
+        // Exponential/quadratic v4.0 progression curve: makes high ranks meaningful long-term goals
+        float scaled = base * (1f + lv * 1.15f + lv * lv * 0.55f);
+        return Math.max(base, Math.round(scaled / 5f) * 5);
+    }
+
+    /** True when {@code stat} has reached max rank and unlocked its legendary Capstone passive. */
+    public boolean hasCapstone(MetaStat stat, GameConfig cfg) {
+        return level(stat) >= stat.maxLevel(cfg);
+    }
+
+    /** Resets all meta-progression (Gold, Shop ranks, unlocks, achievements, Bestiary) while keeping Language. */
+    public void resetAll() {
+        gold = 0;
+        for (MetaStat stat : MetaStat.values()) {
+            levels.put(stat, 0);
+        }
+        unlockedThemes.clear();
+        unlockedThemes.add(ArenaTheme.OBSIDIAN_SANCTUM);
+        unlockedClasses.clear();
+        for (CharacterClass c : CharacterClass.values()) {
+            if (c.isDefaultUnlocked()) {
+                unlockedClasses.add(c);
+            }
+        }
+        unlockedSkins.clear();
+        unlockedSkins.add(HeroSkin.DEFAULT);
+        unlockedAchievements.clear();
+        for (EnemyType t : EnemyType.values()) {
+            bestiaryKills.put(t, 0);
+        }
+        for (RunConsumable item : RunConsumable.values()) {
+            consumableCounts.put(item, 0);
+        }
+        equippedConsumables.clear();
+        unlockedCharms.clear();
+        selectedCharm = null;
+        selectedTheme = ArenaTheme.OBSIDIAN_SANCTUM;
+        selectedClass = CharacterClass.ARCANIST;
+        selectedSkin = HeroSkin.DEFAULT;
+        selectedDifficulty = DifficultyMode.STANDARD;
+        coopEnabled = false;
+        save();
     }
 
     public boolean buyUpgrade(MetaStat stat, GameConfig cfg) {
@@ -311,6 +408,138 @@ public final class MetaProgression {
 
     public boolean isSkinUnlocked(HeroSkin skin) {
         return unlockedSkins.contains(skin);
+    }
+
+    /** Buys a shop-exclusive {@link HeroSkin} with Gold (or equips it immediately if already owned). */
+    public boolean buyOrSelectShopSkin(HeroSkin skin, GameConfig cfg) {
+        if (skin == null) {
+            return false;
+        }
+        if (isSkinUnlocked(skin)) {
+            selectedSkin = skin;
+            save();
+            return true;
+        }
+        if (!skin.isShopExclusive()) {
+            return false;
+        }
+        int cost = skin.shopCost(cfg);
+        if (gold < cost) {
+            return false;
+        }
+        gold -= cost;
+        unlockedSkins.add(skin);
+        selectedSkin = skin;
+        save();
+        return true;
+    }
+
+    public int consumableCount(RunConsumable item) {
+        return item == null ? 0 : consumableCounts.getOrDefault(item, 0);
+    }
+
+    public boolean isConsumableEquipped(RunConsumable item) {
+        return item != null && consumableCount(item) > 0 && equippedConsumables.contains(item);
+    }
+
+    public int equippedConsumablesCount() {
+        int n = 0;
+        for (RunConsumable item : equippedConsumables) {
+            if (consumableCount(item) > 0) {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    /** Purchases 1 unit of {@code item} (max stockpile 99) and auto-equips it if first stock. */
+    public boolean buyConsumable(RunConsumable item, GameConfig cfg) {
+        if (item == null) {
+            return false;
+        }
+        int cur = consumableCount(item);
+        int cost = item.cost(cfg);
+        if (cur >= 99 || gold < cost) {
+            return false;
+        }
+        gold -= cost;
+        consumableCounts.put(item, cur + 1);
+        if (cur == 0) {
+            equippedConsumables.add(item);
+        }
+        save();
+        return true;
+    }
+
+    /** Toggles whether {@code item} will be automatically consumed at the start of the next run. */
+    public boolean toggleConsumableEquip(RunConsumable item) {
+        if (item == null || consumableCount(item) <= 0) {
+            return false;
+        }
+        if (!equippedConsumables.remove(item)) {
+            equippedConsumables.add(item);
+        }
+        save();
+        return true;
+    }
+
+    /** Consumes 1 unit of every currently equipped consumable at run start and returns the active set. */
+    public Set<RunConsumable> consumeEquippedConsumables() {
+        Set<RunConsumable> active = EnumSet.noneOf(RunConsumable.class);
+        boolean changed = false;
+        for (RunConsumable item : RunConsumable.values()) {
+            if (equippedConsumables.contains(item)) {
+                int cnt = consumableCount(item);
+                if (cnt > 0) {
+                    active.add(item);
+                    int next = cnt - 1;
+                    consumableCounts.put(item, next);
+                    if (next == 0) {
+                        equippedConsumables.remove(item);
+                    }
+                    changed = true;
+                } else {
+                    equippedConsumables.remove(item);
+                    changed = true;
+                }
+            }
+        }
+        if (changed) {
+            save();
+        }
+        return active;
+    }
+
+    public boolean isCharmUnlocked(StarterCharm charm) {
+        return charm != null && unlockedCharms.contains(charm);
+    }
+
+    public StarterCharm selectedCharm() {
+        return selectedCharm;
+    }
+
+    /**
+     * Buys {@code charm} with Gold if locked and equips it; if already unlocked,
+     * equips it (or unequips it if already active).
+     */
+    public boolean buyOrToggleCharm(StarterCharm charm, GameConfig cfg) {
+        if (charm == null) {
+            return false;
+        }
+        if (isCharmUnlocked(charm)) {
+            selectedCharm = (selectedCharm == charm) ? null : charm;
+            save();
+            return true;
+        }
+        int cost = charm.cost(cfg);
+        if (gold < cost) {
+            return false;
+        }
+        gold -= cost;
+        unlockedCharms.add(charm);
+        selectedCharm = charm;
+        save();
+        return true;
     }
 
     public void unlockSkin(HeroSkin skin) {
@@ -460,5 +689,46 @@ public final class MetaProgression {
 
     public int armorBonus(GameConfig cfg) {
         return level(MetaStat.ARMOR) * cfg.i("meta.armor.bonus");
+    }
+
+    public float dashCooldownMultiplier(GameConfig cfg) {
+        return Math.max(0.65f, 1f - level(MetaStat.HASTE) * 0.05f);
+    }
+
+    public float critChanceBonus(GameConfig cfg) {
+        return level(MetaStat.MASTERY) * 0.02f + level(MetaStat.PRECISION) * cfg.f("meta.precision.bonus");
+    }
+
+    public float critDamageBonus(GameConfig cfg) {
+        return level(MetaStat.PRECISION) * 0.10f;
+    }
+
+    public float xpMultiplier(GameConfig cfg) {
+        return 1f + level(MetaStat.WISDOM) * cfg.f("meta.wisdom.bonus");
+    }
+
+    public float reactionDamageMultiplier(GameConfig cfg) {
+        float bonus = level(MetaStat.ARSENAL) * cfg.f("meta.arsenal.bonus");
+        if (hasCapstone(MetaStat.ARSENAL, cfg)) {
+            bonus += 0.25f;
+        }
+        return 1f + bonus;
+    }
+
+    public int freeRerollsBonus(GameConfig cfg) {
+        int lv = level(MetaStat.ARSENAL);
+        int base = (lv >= 5 ? 2 : (lv >= 3 ? 1 : 0));
+        if (selectedCharm == StarterCharm.GOLDEN_DICE) {
+            base += 2;
+        }
+        return base;
+    }
+
+    public float magnetBonus(GameConfig cfg) {
+        return level(MetaStat.GREED) * 12f;
+    }
+
+    public int startingGoldBonus(GameConfig cfg) {
+        return hasCapstone(MetaStat.GREED, cfg) ? 30 : 0;
     }
 }

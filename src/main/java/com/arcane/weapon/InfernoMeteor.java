@@ -89,7 +89,7 @@ public final class InfernoMeteor extends Weapon {
             for (int j = 0; j < blastTargets.size(); j++) {
                 Enemy e = blastTargets.get(j);
                 if (e.isAlive()) {
-                    world.hurtEnemy(e, dmg, 0f, 0f, true, id);
+                    world.hurtEnemy(e, dmg, 0f, 0f, true, id, Element.FIRE);
                 }
             }
             world.addGroundZone(new GroundZone(
@@ -111,11 +111,11 @@ public final class InfernoMeteor extends Weapon {
         Composite old = g.getComposite();
         for (int i = 0; i < strikesFx.size(); i++) {
             MeteorStrike ms = strikesFx.get(i);
-            float progress = 1f - Math.max(0f, ms.timer / 0.36f);
+            float progress = Math.max(0f, Math.min(1f, 1f - Math.max(0f, ms.timer / 0.36f)));
             var img = FxSpriteBank.frameByIndex(FxSpriteBank.Sheet.METEOR, Math.min(3, (int) (progress * 4f)));
             if (img != null) {
                 float dropY = ms.y - (1f - progress) * 75f;
-                g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, Math.max(0.2f, 1f - progress * 0.6f)));
+                g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, Math.max(0.2f, Math.min(1f, 1f - progress * 0.6f))));
                 g.drawImage(img, Math.round(ms.x) - 32, Math.round(dropY) - 32, null);
             }
         }

@@ -98,7 +98,7 @@ public final class SolarEclipse extends Weapon {
             for (int j = 0; j < queryBuf.size(); j++) {
                 Enemy e = queryBuf.get(j);
                 if (e.isAlive()) {
-                    world.hurtEnemy(e, mDmg, 0f, 0f, true, id);
+                    world.hurtEnemy(e, mDmg, 0f, 0f, true, id, Element.FIRE);
                 }
             }
             world.addGroundZone(new GroundZone(
@@ -119,11 +119,11 @@ public final class SolarEclipse extends Weapon {
         Composite old = g.getComposite();
         for (int i = 0; i < meteors.size(); i++) {
             MeteorFx m = meteors.get(i);
-            float progress = 1f - Math.max(0f, m.timer / 0.36f);
+            float progress = Math.max(0f, Math.min(1f, 1f - Math.max(0f, m.timer / 0.36f)));
             var img = FxSpriteBank.frameByIndex(FxSpriteBank.Sheet.METEOR, Math.min(3, (int) (progress * 4f)));
             if (img != null) {
                 float dropY = m.y - (1f - progress) * 80f;
-                g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, Math.max(0.2f, 1f - progress * 0.55f)));
+                g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, Math.max(0.2f, Math.min(1f, 1f - progress * 0.55f))));
                 g.drawImage(img, Math.round(m.x) - 32, Math.round(dropY) - 32, null);
             }
         }

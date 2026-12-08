@@ -73,7 +73,8 @@ public final class FrostNova extends Weapon {
         }
 
         int dmg = scaledDamage(baseDamage, owner);
-        float fDur = freezeDuration + (level - 1) * 0.15f + (evolved ? 0.5f : 0f);
+        float fDur = (freezeDuration + (level - 1) * 0.15f + (evolved ? 0.5f : 0f))
+                * world.theme().freezeSlowMultiplier();
         for (int i = 0; i < queryBuffer.size(); i++) {
             Enemy e = queryBuffer.get(i);
             if (!e.isAlive()) {
@@ -84,7 +85,7 @@ public final class FrostNova extends Weapon {
             float d = (float) Math.hypot(dx, dy);
             float kx = d > 0.001f ? (dx / d) * knockback : 0f;
             float ky = d > 0.001f ? (dy / d) * knockback : 0f;
-            world.hurtEnemy(e, dmg, kx, ky, evolved, id);
+            world.hurtEnemy(e, dmg, kx, ky, evolved, id, Element.ICE);
             if (e.isAlive()) {
                 e.applyStatus(new FreezeEffect(fDur));
             }

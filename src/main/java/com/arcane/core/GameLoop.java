@@ -8,6 +8,14 @@ import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.awt.Toolkit;
 import java.awt.image.BufferStrategy;
+import java.io.IOException;
+import java.io.PrintWriter;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.nio.file.StandardOpenOption;
+import java.time.Instant;
 import java.util.Locale;
 import java.util.concurrent.locks.LockSupport;
 
@@ -79,14 +87,17 @@ public final class GameLoop implements Runnable {
             lastNs = frameStartNs;
             accumulator += elapsedNs / STEP_NS;
 
-            int substeps = 0;
-            while (accumulator >= 1.0 && substeps < 4) {
-                game.update(FIXED_DT);
-                accumulator -= 1.0;
-                substeps++;
+            try {
+                int substeps = 0;
+                while (accumulator >= 1.0 && substeps < 4) {
+                    game.update(FIXED_DT);
+                    accumulator -= 1.0;
+                    substeps++;
+                }
+                renderFrame();
+            } catch (Throwable t) {
+                logCrash(t);
             }
-
-            renderFrame();
             frames++;
             long nowNs = System.nanoTime();
             if (nowNs - fpsTimerNs >= 1_000_000_000L) {
@@ -112,25 +123,53 @@ public final class GameLoop implements Runnable {
     }
 
     private void renderFrame() {
+        if (!canvas.isDisplayable()) {
+            return;
+        }
         BufferStrategy bs = canvas.getBufferStrategy();
         if (bs == null) {
             initBufferStrategy();
             return;
         }
-        do {
+        try {
             do {
-                Graphics2D g = (Graphics2D) bs.getDrawGraphics();
-                try {
-                    enableQualityHints(g);
-                    game.render(g);
-                } finally {
-                    g.dispose();
-                }
-            } while (bs.contentsRestored());
-            bs.show();
-        } while (bs.contentsLost());
+                do {
+                    Graphics2D g = (Graphics2D) bs.getDrawGraphics();
+                    try {
+                        enableQualityHints(g);
+                        game.render(g);
+                    } finally {
+                        g.dispose();
+                    }
+                } while (bs.contentsRestored());
+                bs.show();
+            } while (bs.contentsLost());
+        } catch (IllegalStateException e) {
+            // Transient Windows Direct3D/BufferStrategy loss (e.g. Alt-Tab, minimize, lock screen)
+            try {
+                initBufferStrategy();
+            } catch (IllegalStateException ignored) {
+                // Retry on next frame once window peer is displayable again
+            }
+            return;
+        }
         if (!IS_WINDOWS) {
             Toolkit.getDefaultToolkit().sync();
+        }
+    }
+
+    private static void logCrash(Throwable t) {
+        t.printStackTrace();
+        try {
+            Path logFile = Paths.get(System.getProperty("user.home"), ".arcane-survivors-crash.log");
+            try (PrintWriter pw = new PrintWriter(Files.newBufferedWriter(logFile, StandardCharsets.UTF_8,
+                    StandardOpenOption.CREATE, StandardOpenOption.APPEND))) {
+                pw.println("=== Arcane Survivors Crash @ " + Instant.now() + " ===");
+                t.printStackTrace(pw);
+                pw.println();
+            }
+        } catch (IOException ignored) {
+            // Never allow logging failure to kill the loop
         }
     }
 

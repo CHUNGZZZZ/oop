@@ -12,23 +12,26 @@ import java.awt.Color;
 public final class FrenzySystem {
     /** Frenzy tiers escalating with consecutive kills without getting hit. */
     public enum Rank {
-        D("D", 0, 1.00f, 0.00f, Palette.TEXT_DIM),
-        C("C", 10, 1.10f, 0.06f, Palette.ARCANE_CYAN),
-        B("B", 25, 1.25f, 0.12f, Palette.XP_GREEN),
-        A("A", 50, 1.40f, 0.18f, Palette.ARCANE_VIOLET),
-        S("S", 85, 1.60f, 0.25f, Palette.GOLD);
+        D("D", 0, 1.00f, 0.00f, 0.00f, Palette.TEXT_DIM),
+        C("C", 10, 1.10f, 0.06f, 0.03f, Palette.ARCANE_CYAN),
+        B("B", 25, 1.25f, 0.12f, 0.06f, Palette.XP_GREEN),
+        A("A", 50, 1.40f, 0.18f, 0.09f, Palette.ARCANE_VIOLET),
+        S("S", 85, 1.60f, 0.25f, 0.12f, Palette.GOLD);
 
         private final String label;
         private final int minStreak;
         private final float rewardMultiplier;
         private final float attackSpeedBonus;
+        private final float critChanceBonus;
         private final Color color;
 
-        Rank(String label, int minStreak, float rewardMultiplier, float attackSpeedBonus, Color color) {
+        Rank(String label, int minStreak, float rewardMultiplier, float attackSpeedBonus,
+             float critChanceBonus, Color color) {
             this.label = label;
             this.minStreak = minStreak;
             this.rewardMultiplier = rewardMultiplier;
             this.attackSpeedBonus = attackSpeedBonus;
+            this.critChanceBonus = critChanceBonus;
             this.color = color;
         }
 
@@ -42,6 +45,10 @@ public final class FrenzySystem {
 
         public float attackSpeedBonus() {
             return attackSpeedBonus;
+        }
+
+        public float critChanceBonus() {
+            return critChanceBonus;
         }
 
         public Color color() {

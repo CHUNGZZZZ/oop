@@ -78,9 +78,12 @@ final class CoopAndBossRushTest {
 
         // Fast-forward through Waves 2..5
         for (int expectedWave = 2; expectedWave <= 5; expectedWave++) {
+            world.player().heal(world.player().maxHp());
+            world.player().grantInvulnerability(5.0f);
             for (int f = 0; f < 240 && world.spawner().bossRushWave() < expectedWave; f++) {
                 world.update(1f / 60f);
             }
+            assertFalse(world.isGameOver(), "AFK test player should stay alive during Boss Rush intermission");
             assertEquals(expectedWave, world.spawner().bossRushWave());
             // Eliminate all bosses in this wave
             for (Enemy e : List.copyOf(world.enemies())) {

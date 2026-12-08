@@ -23,38 +23,60 @@ public final class SettingsState implements GameState {
     private static final Font VAL_FONT = PixelUi.bold(15);
     private static final Font HINT_FONT = PixelUi.regular(13);
 
-    private static final int ROW_COUNT = 5;
-
     private final Game game;
     private final GameState returnTo;
     private int selectedRow;
+    private boolean confirmReset;
+    private float resetDoneTimer;
 
     public SettingsState(Game game, GameState returnTo) {
         this.game = game;
         this.returnTo = returnTo;
     }
 
+    private boolean canReset() {
+        return returnTo == null || returnTo instanceof MenuState;
+    }
+
+    private int rowCount() {
+        return canReset() ? 6 : 5;
+    }
+
     @Override
     public void update(float dt) {
+        if (resetDoneTimer > 0f) {
+            resetDoneTimer = Math.max(0f, resetDoneTimer - dt);
+        }
         InputHandler in = game.input();
+        int rows = rowCount();
         if (in.wasPressed(KeyEvent.VK_ESCAPE)) {
             goBack();
             return;
         }
         if (in.wasPressed(KeyEvent.VK_UP) || in.wasPressed(KeyEvent.VK_W)) {
-            selectedRow = (selectedRow + ROW_COUNT - 1) % ROW_COUNT;
+            selectedRow = (selectedRow + rows - 1) % rows;
+            confirmReset = false;
         }
         if (in.wasPressed(KeyEvent.VK_DOWN) || in.wasPressed(KeyEvent.VK_S)) {
-            selectedRow = (selectedRow + 1) % ROW_COUNT;
+            selectedRow = (selectedRow + 1) % rows;
+            confirmReset = false;
         }
         if (in.wasPressed(KeyEvent.VK_LEFT) || in.wasPressed(KeyEvent.VK_A)) {
-            adjustRow(selectedRow, -1);
+            if (selectedRow < 5) {
+                adjustRow(selectedRow, -1);
+            }
+            confirmReset = false;
         }
         if (in.wasPressed(KeyEvent.VK_RIGHT) || in.wasPressed(KeyEvent.VK_D)) {
-            adjustRow(selectedRow, +1);
+            if (selectedRow < 5) {
+                adjustRow(selectedRow, +1);
+            }
+            confirmReset = false;
         }
         if (in.wasPressed(KeyEvent.VK_ENTER) || in.wasPressed(KeyEvent.VK_SPACE)) {
-            if (selectedRow >= 2) {
+            if (selectedRow == 5 && canReset()) {
+                handleResetClick();
+            } else if (selectedRow >= 2 && selectedRow < 5) {
                 adjustRow(selectedRow, +1);
             }
         }
@@ -66,7 +88,13 @@ public final class SettingsState implements GameState {
                 goBack();
                 return;
             }
-            for (int r = 0; r < ROW_COUNT; r++) {
+            if (canReset() && resetBounds().contains(mx, my)) {
+                selectedRow = 5;
+                handleResetClick();
+                return;
+            }
+            confirmReset = false;
+            for (int r = 0; r < 5; r++) {
                 if (minusBounds(r).contains(mx, my)) {
                     selectedRow = r;
                     adjustRow(r, -1);
@@ -85,6 +113,18 @@ public final class SettingsState implements GameState {
                     return;
                 }
             }
+        }
+    }
+
+    private void handleResetClick() {
+        if (!confirmReset) {
+            confirmReset = true;
+            game.sound().play(SoundEffect.WARNING);
+        } else {
+            game.resetAllProgress();
+            confirmReset = false;
+            resetDoneTimer = 3.5f;
+            game.sound().play(SoundEffect.EVOLVE);
         }
     }
 
@@ -137,13 +177,13 @@ public final class SettingsState implements GameState {
             PixelUi.drawBackdrop(g, w, h, PixelUi.BG_DARK);
         }
 
-        int panelW = 700;
-        int panelH = 490;
+        int panelW = 720;
+        int panelH = canReset() ? 560 : 480;
         int px = (w - panelW) / 2;
         int py = (h - panelH) / 2;
         PixelUi.drawPanel(g, px, py, panelW, panelH, PixelUi.GOLD);
 
-        PixelUi.drawTitle(g, I18n.t("settings.title"), w / 2, py + 54,
+        PixelUi.drawTitle(g, I18n.t("settings.title"), w / 2, py + 50,
                 TITLE_FONT, PixelUi.GOLD, PixelUi.GOLD_DARK);
 
         GameSettings s = game.settings();
@@ -157,12 +197,24 @@ public final class SettingsState implements GameState {
         drawChoiceRow(g, 4, I18n.t("settings.language"),
                 game.meta().selectedLanguage().nativeName(), PixelUi.GOLD, mx, my);
 
+        if (canReset()) {
+            Rectangle rr = resetBounds();
+            String rLabel = confirmReset ? I18n.t("settings.reset_confirm") : I18n.t("settings.reset_btn");
+            Color rAccent = confirmReset ? PixelUi.MYTHIC : PixelUi.CRIMSON;
+            PixelUi.drawButton(g, rr.x, rr.y, rr.width, rr.height, rLabel, VAL_FONT,
+                    rAccent, selectedRow == 5 || rr.contains(mx, my), confirmReset);
+        }
+
         Rectangle back = backBounds();
         PixelUi.drawButton(g, back.x, back.y, back.width, back.height,
                 I18n.t("settings.back"), VAL_FONT, PixelUi.BORDER_LIGHT,
                 back.contains(mx, my), false);
 
-        PixelUi.drawCentered(g, I18n.t("settings.hint"), w / 2, py + panelH - 18, HINT_FONT, PixelUi.ASH);
+        if (resetDoneTimer > 0f) {
+            PixelUi.drawCentered(g, I18n.t("settings.reset_done"), w / 2, py + panelH - 18, HINT_FONT, PixelUi.JADE);
+        } else {
+            PixelUi.drawCentered(g, I18n.t("settings.hint"), w / 2, py + panelH - 18, HINT_FONT, PixelUi.ASH);
+        }
     }
 
     private void drawVolumeRow(Graphics2D g, int row, String label, int volume, Color barColor, int mx, int my) {
@@ -214,26 +266,34 @@ public final class SettingsState implements GameState {
     }
 
     private Rectangle rowBounds(int row) {
-        int panelW = 700;
-        int panelH = 490;
+        int panelW = 720;
+        int panelH = canReset() ? 560 : 480;
         int px = (game.width() - panelW) / 2;
         int py = (game.height() - panelH) / 2;
-        return new Rectangle(px + 34, py + 84 + row * 62, panelW - 68, 52);
+        return new Rectangle(px + 34, py + 76 + row * 58, panelW - 68, 50);
     }
 
     private Rectangle minusBounds(int row) {
         Rectangle rb = rowBounds(row);
-        return new Rectangle(rb.x + rb.width - 280, rb.y + 9, 36, 34);
+        return new Rectangle(rb.x + rb.width - 280, rb.y + 8, 36, 34);
     }
 
     private Rectangle plusBounds(int row) {
         Rectangle rb = rowBounds(row);
-        return new Rectangle(rb.x + rb.width - 50, rb.y + 9, 36, 34);
+        return new Rectangle(rb.x + rb.width - 50, rb.y + 8, 36, 34);
+    }
+
+    private Rectangle resetBounds() {
+        int panelW = 720;
+        int panelH = 560;
+        int px = (game.width() - panelW) / 2;
+        int py = (game.height() - panelH) / 2;
+        return new Rectangle(px + 34, py + 378, panelW - 68, 46);
     }
 
     private Rectangle backBounds() {
-        int panelH = 490;
+        int panelH = canReset() ? 560 : 480;
         int py = (game.height() - panelH) / 2;
-        return new Rectangle(game.width() / 2 - 120, py + panelH - 80, 240, 42);
+        return new Rectangle(game.width() / 2 - 120, py + panelH - 84, 240, 42);
     }
 }

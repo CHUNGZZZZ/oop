@@ -34,6 +34,7 @@ public final class SoundManager {
     private volatile int bgmVolume = 75;
     private volatile BgmTrack activeBgm = BgmTrack.NONE;
 
+    private final Object audioLock = new Object();
     private final BlockingQueue<SoundEffect> sfxQueue;
     private final Map<SoundEffect, Long> lastPlayedNs = new EnumMap<>(SoundEffect.class);
     private final Map<SoundEffect, Clip[]> wavClips = new EnumMap<>(SoundEffect.class);
@@ -107,9 +108,11 @@ public final class SoundManager {
     public void setSfxVolume(int pct) {
         this.sfxVolume = Math.max(0, Math.min(100, pct));
         float gainDb = volumeToGainDb(this.sfxVolume, -3.5f);
-        for (Clip[] pool : wavClips.values()) {
-            for (Clip c : pool) {
-                applyGain(c, gainDb);
+        synchronized (audioLock) {
+            for (Clip[] pool : wavClips.values()) {
+                for (Clip c : pool) {
+                    applyGain(c, gainDb);
+                }
             }
         }
     }
@@ -118,8 +121,10 @@ public final class SoundManager {
     public void setBgmVolume(int pct) {
         this.bgmVolume = Math.max(0, Math.min(100, pct));
         float gainDb = volumeToGainDb(this.bgmVolume, -10.0f);
-        applyGain(bgmBattleClip, gainDb);
-        applyGain(bgmBossClip, gainDb);
+        synchronized (audioLock) {
+            applyGain(bgmBattleClip, gainDb);
+            applyGain(bgmBossClip, gainDb);
+        }
         if (enabled) {
             syncBgmPlayback();
         }
@@ -162,28 +167,32 @@ public final class SoundManager {
         if (!enabled || muted || sfxVolume <= 0 || sfxQueue == null || effect == null) {
             return;
         }
-        long now = System.nanoTime();
-        long minIntervalNs = minIntervalNs(effect);
-        Long prev = lastPlayedNs.get(effect);
-        if (prev != null && now - prev < minIntervalNs) {
-            return;
+        synchronized (audioLock) {
+            long now = System.nanoTime();
+            long minIntervalNs = minIntervalNs(effect);
+            Long prev = lastPlayedNs.get(effect);
+            if (prev != null && now - prev < minIntervalNs) {
+                return;
+            }
+            lastPlayedNs.put(effect, now);
         }
-        lastPlayedNs.put(effect, now);
         sfxQueue.offer(effect);
     }
 
-    private synchronized void syncBgmPlayback() {
-        if (muted || bgmVolume <= 0 || activeBgm == BgmTrack.NONE) {
-            stopClip(bgmBattleClip);
-            stopClip(bgmBossClip);
-            return;
-        }
-        if (activeBgm == BgmTrack.BATTLE) {
-            stopClip(bgmBossClip);
-            loopClip(bgmBattleClip);
-        } else {
-            stopClip(bgmBattleClip);
-            loopClip(bgmBossClip);
+    private void syncBgmPlayback() {
+        synchronized (audioLock) {
+            if (muted || bgmVolume <= 0 || activeBgm == BgmTrack.NONE) {
+                stopClip(bgmBattleClip);
+                stopClip(bgmBossClip);
+                return;
+            }
+            if (activeBgm == BgmTrack.BATTLE) {
+                stopClip(bgmBossClip);
+                loopClip(bgmBattleClip);
+            } else {
+                stopClip(bgmBattleClip);
+                loopClip(bgmBossClip);
+            }
         }
     }
 
@@ -235,17 +244,19 @@ public final class SoundManager {
                 pool[i] = c;
             }
             if (ok) {
-                wavClips.put(fx, pool);
-                clipCursor.put(fx, 0);
+                synchronized (audioLock) {
+                    wavClips.put(fx, pool);
+                    clipCursor.put(fx, 0);
+                }
             }
         }
         byte[] battleWav = readResourceBytes("/assets/audio/bgm_battle.wav");
-        if (battleWav != null) {
-            bgmBattleClip = openClip(battleWav, -11.0f);
-        }
+        Clip battle = battleWav != null ? openClip(battleWav, volumeToGainDb(bgmVolume, -10.0f)) : null;
         byte[] bossWav = readResourceBytes("/assets/audio/bgm_boss.wav");
-        if (bossWav != null) {
-            bgmBossClip = openClip(bossWav, -10.0f);
+        Clip boss = bossWav != null ? openClip(bossWav, volumeToGainDb(bgmVolume, -10.0f)) : null;
+        synchronized (audioLock) {
+            bgmBattleClip = battle;
+            bgmBossClip = boss;
         }
         syncBgmPlayback();
     }
@@ -296,16 +307,25 @@ public final class SoundManager {
         try {
             while (true) {
                 SoundEffect effect = sfxQueue.take();
-                Clip[] pool = wavClips.get(effect);
-                if (pool != null) {
-                    int idx = clipCursor.getOrDefault(effect, 0);
-                    Clip clip = pool[idx];
-                    clipCursor.put(effect, (idx + 1) % pool.length);
-                    if (clip.isRunning()) {
-                        clip.stop();
+                Clip clip = null;
+                synchronized (audioLock) {
+                    Clip[] pool = wavClips.get(effect);
+                    if (pool != null && pool.length > 0) {
+                        int idx = clipCursor.getOrDefault(effect, 0);
+                        clip = pool[idx];
+                        clipCursor.put(effect, (idx + 1) % pool.length);
                     }
-                    clip.setFramePosition(0);
-                    clip.start();
+                }
+                if (clip != null) {
+                    try {
+                        if (clip.isRunning()) {
+                            clip.stop();
+                        }
+                        clip.setFramePosition(0);
+                        clip.start();
+                    } catch (RuntimeException ignored) {
+                        // Ignore transient mixer/device state errors
+                    }
                     continue;
                 }
                 if (synthLine != null) {

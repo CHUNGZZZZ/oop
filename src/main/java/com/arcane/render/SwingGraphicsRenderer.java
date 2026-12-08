@@ -2,6 +2,7 @@ package com.arcane.render;
 
 import com.arcane.core.Camera;
 import com.arcane.core.World;
+import com.arcane.entity.BlackMarketMerchant;
 import com.arcane.entity.ChakramProjectile;
 import com.arcane.entity.CursedAltar;
 import com.arcane.entity.EnemyProjectile;
@@ -15,6 +16,7 @@ import com.arcane.entity.SupplyChest;
 import com.arcane.entity.WorldPickup;
 import com.arcane.entity.XpGem;
 import com.arcane.entity.enemy.Enemy;
+import com.arcane.entity.enemy.TreasureGoblin;
 import com.arcane.fx.ArenaRenderer;
 import com.arcane.fx.DamageNumber;
 import com.arcane.fx.HudRenderer;
@@ -169,6 +171,15 @@ public final class SwingGraphicsRenderer implements GameRenderer {
                 drawPointerIfOffscreen(g, pk, cam, Palette.GOLD);
             } else if (pk instanceof FusionCore) {
                 drawPointerIfOffscreen(g, pk, cam, PixelUi.MYTHIC);
+            } else if (pk instanceof BlackMarketMerchant) {
+                drawPointerIfOffscreen(g, pk, cam, PixelUi.AMETHYST);
+            }
+        }
+        List<Enemy> enemies = world.enemies();
+        for (int i = 0; i < enemies.size(); i++) {
+            Enemy e = enemies.get(i);
+            if (e instanceof TreasureGoblin) {
+                drawPointerIfOffscreen(g, e, cam, PixelUi.GOLD);
             }
         }
         List<CursedAltar> altars = world.altars();
@@ -191,7 +202,7 @@ public final class SwingGraphicsRenderer implements GameRenderer {
         double angle = Math.atan2(dy, dx);
         float margin = 44f;
         float ax = Math.max(margin, Math.min(cam.width() - margin, cx + (float) Math.cos(angle) * (cx - margin)));
-        float ay = Math.max(margin + 24f, Math.min(cam.height() - margin, cy + (float) Math.sin(angle) * (cy - margin)));
+        float ay = Math.max(92f, Math.min(cam.height() - margin, cy + (float) Math.sin(angle) * (cy - margin)));
 
         AffineTransform old = g.getTransform();
         g.translate(ax, ay);

@@ -44,9 +44,10 @@ public final class SupplyChest extends WorldPickup {
                 pl.heal(healAmount);
             }
         }
-        world.addRunGold(goldReward);
+        int totalGold = Math.max(1, Math.round(goldReward * world.chestGoldMultiplier()));
+        world.addRunGold(totalGold);
 
-        String rewardText = I18n.tf("chest.reward", goldReward, healAmount);
+        String rewardText = I18n.tf("chest.reward", totalGold, healAmount);
         boolean upgraded = false;
         for (FusionRecipe recipe : FusionRecipe.values()) {
             if (recipe.canFuse(p)) {

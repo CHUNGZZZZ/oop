@@ -197,6 +197,17 @@ public final class MenuState implements GameState {
                 I18n.t(coop ? "menu.coop_2p" : "menu.coop_1p"), SMALL_BTN,
                 coop ? PixelUi.JADE : PixelUi.FROST, coopR.contains(mx, my), false);
 
+        // Active Shop Loadout pill (Charm + Equipped Consumables count)
+        var charm = game.meta().selectedCharm();
+        int eqCnt = game.meta().equippedConsumablesCount();
+        if (charm != null || eqCnt > 0) {
+            Rectangle loR = loadoutPill();
+            String cName = charm != null ? charm.displayName() : I18n.t("shop.none");
+            PixelUi.drawPanel(g, loR.x, loR.y, loR.width, loR.height, PixelUi.PANEL_INSET, PixelUi.GOLD_DARK, false);
+            PixelUi.drawCentered(g, I18n.tf("shop.loadout_summary", cName, eqCnt),
+                    loR.x + loR.width / 2, loR.y + 21, SMALL_BTN, PixelUi.GOLD);
+        }
+
         Rectangle langR = langBtn();
         PixelUi.drawButton(g, langR.x, langR.y, langR.width, langR.height,
                 I18n.tf("menu.lang_pill", game.meta().selectedLanguage().nativeName()),
@@ -330,6 +341,10 @@ public final class MenuState implements GameState {
 
     private Rectangle coopBtn() {
         return new Rectangle(288, 14, 210, 34);
+    }
+
+    private Rectangle loadoutPill() {
+        return new Rectangle(512, 14, 520, 34);
     }
 
     private Rectangle langBtn() {

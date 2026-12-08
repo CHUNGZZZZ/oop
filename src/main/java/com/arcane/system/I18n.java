@@ -53,9 +53,14 @@ public final class I18n {
         return val != null ? val : key;
     }
 
-    /** Formats a localized pattern using {@link Locale#ROOT} arguments. */
+    /** Formats a localized pattern using {@link Locale#ROOT} arguments safely. */
     public static String tf(String key, Object... args) {
-        return String.format(Locale.ROOT, t(key), args);
+        String pattern = t(key);
+        try {
+            return String.format(Locale.ROOT, pattern, args);
+        } catch (java.util.IllegalFormatException e) {
+            return pattern;
+        }
     }
 
     private static Map<String, String> loadBundle(Language lang) {
