@@ -27,6 +27,11 @@ public final class WorldSpriteBank {
     private static volatile BufferedImage magnetImg;
     private static volatile BufferedImage coinImg;
     private static volatile boolean pickupsLoaded;
+    private static volatile BufferedImage[] goblinFrames;
+    private static volatile BufferedImage[] goblinFlippedFrames;
+    private static volatile boolean goblinLoaded;
+    private static volatile BufferedImage[] merchantFrames;
+    private static volatile boolean merchantLoaded;
 
     private WorldSpriteBank() {
     }
@@ -114,6 +119,69 @@ public final class WorldSpriteBank {
     public static BufferedImage goldCoin() {
         ensurePickupsLoaded();
         return coinImg;
+    }
+
+    /** Returns the animated 128x128 HD Treasure Goblin frame (4 walk frames @ 0.13s). */
+    public static BufferedImage treasureGoblinFrame(float animTime, boolean flipX) {
+        if (!goblinLoaded) {
+            synchronized (WorldSpriteBank.class) {
+                if (!goblinLoaded) {
+                    BufferedImage raw = readRaw("/assets/npc_treasure_goblin_sheet.png");
+                    if (raw != null && raw.getHeight() > 0 && raw.getWidth() >= raw.getHeight() * 4) {
+                        int sz = raw.getHeight();
+                        BufferedImage[] fwd = new BufferedImage[4];
+                        BufferedImage[] rev = new BufferedImage[4];
+                        for (int i = 0; i < 4; i++) {
+                            BufferedImage sub = raw.getSubimage(i * sz, 0, sz, sz);
+                            fwd[i] = toCompat(sub);
+                            rev[i] = toCompatFlipped(sub);
+                        }
+                        goblinFrames = fwd;
+                        goblinFlippedFrames = rev;
+                    }
+                    goblinLoaded = true;
+                }
+            }
+        }
+        BufferedImage[] arr = flipX ? goblinFlippedFrames : goblinFrames;
+        if (arr == null) {
+            return null;
+        }
+        return arr[Math.max(0, (int) (animTime / 0.13f)) & 3];
+    }
+
+    /** Returns the animated 128x128 HD Black Market Peddler frame (4 idle frames @ 0.20s). */
+    public static BufferedImage blackMarketFrame(float animTime) {
+        if (!merchantLoaded) {
+            synchronized (WorldSpriteBank.class) {
+                if (!merchantLoaded) {
+                    BufferedImage raw = readRaw("/assets/npc_black_market_sheet.png");
+                    if (raw != null && raw.getHeight() > 0 && raw.getWidth() >= raw.getHeight() * 4) {
+                        int sz = raw.getHeight();
+                        BufferedImage[] arr = new BufferedImage[4];
+                        for (int i = 0; i < 4; i++) {
+                            arr[i] = toCompat(raw.getSubimage(i * sz, 0, sz, sz));
+                        }
+                        merchantFrames = arr;
+                    }
+                    merchantLoaded = true;
+                }
+            }
+        }
+        if (merchantFrames == null) {
+            return null;
+        }
+        return merchantFrames[Math.max(0, (int) (animTime / 0.20f)) & 3];
+    }
+
+    private static BufferedImage toCompatFlipped(BufferedImage src) {
+        int w = src.getWidth();
+        int h = src.getHeight();
+        BufferedImage dst = Images.createTranslucent(w, h);
+        Graphics2D g = dst.createGraphics();
+        g.drawImage(src, 0, 0, w, h, w, 0, 0, h, null);
+        g.dispose();
+        return dst;
     }
 
     private static void ensurePickupsLoaded() {

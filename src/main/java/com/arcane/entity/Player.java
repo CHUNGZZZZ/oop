@@ -344,10 +344,10 @@ public final class Player extends Entity implements Damageable {
         return true;
     }
 
-    /** Revives a downed Co-op teammate at 50% max HP with 2.0s invulnerability. */
+    /** Revives a downed Co-op teammate at 50% max HP with 3.0s invulnerability. */
     public void reviveFromCoop() {
         hp = Math.max(1, Math.round(maxHp * 0.50f));
-        invulnerable = 2.0f;
+        invulnerable = 3.0f;
         coopReviveProgress = 0f;
     }
 
@@ -440,15 +440,23 @@ public final class Player extends Entity implements Damageable {
         return Math.max(0f, Math.min(1f, 1f - dashCooldownTimer / dashCooldown));
     }
 
-    /** Restores hit points up to the maximum. */
+    /** Restores hit points up to the maximum (never resurrects a dead player). */
     public void heal(int amount) {
+        if (hp <= 0 || amount <= 0) {
+            return;
+        }
         hp = Math.min(maxHp, hp + amount);
     }
 
-    /** Raises max HP and heals by the same amount. */
+    /** Raises max HP and heals by the same amount if alive (never resurrects a dead player). */
     public void addMaxHp(int amount) {
+        if (amount <= 0) {
+            return;
+        }
         maxHp += amount;
-        heal(amount);
+        if (hp > 0) {
+            hp = Math.min(maxHp, hp + amount);
+        }
     }
 
     /** Multiplies move speed by (1 + fraction). */
@@ -677,7 +685,7 @@ public final class Player extends Entity implements Damageable {
             var sprite = CharacterSpriteBank.frame(characterClass, skin, 0, facing);
             if (sprite != null) {
                 CharacterSpriteBank.drawSprite(g, sprite, pos.x, pos.y - 4f,
-                        CharacterSpriteBank.FRAME_SIZE, facing);
+                        CharacterSpriteBank.WORLD_DRAW_SIZE, facing);
             }
             g.setComposite(old);
             int r = 46;
@@ -703,7 +711,7 @@ public final class Player extends Entity implements Damageable {
                 var ghost = CharacterSpriteBank.ghostFrame(characterClass, skin, ai.frameIdx, ai.facing);
                 if (ghost != null) {
                     CharacterSpriteBank.drawSprite(g, ghost, ai.x, ai.y - 4f,
-                            CharacterSpriteBank.FRAME_SIZE, ai.facing);
+                            CharacterSpriteBank.WORLD_DRAW_SIZE, ai.facing);
                 }
             } else {
                 drawWizardBody(g, ai.x, ai.y, ai.facing, 0f, true);
@@ -725,7 +733,7 @@ public final class Player extends Entity implements Damageable {
             var sprite = CharacterSpriteBank.frame(characterClass, skin, idx, facing);
             if (sprite != null) {
                 CharacterSpriteBank.drawSprite(g, sprite, pos.x, pos.y - 4f,
-                        CharacterSpriteBank.FRAME_SIZE, facing);
+                        CharacterSpriteBank.WORLD_DRAW_SIZE, facing);
             }
         } else {
             float bob = moving ? (float) Math.sin(anim * 12) * 1.8f : (float) Math.sin(anim * 3) * 0.8f;

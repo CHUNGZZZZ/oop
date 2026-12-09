@@ -55,26 +55,29 @@ public final class BlackMarketMerchant extends WorldPickup {
 
         g.setColor(PixelUi.AMETHYST);
         g.setStroke(RING_STROKE);
-        g.drawOval(cx - 24, cy - 24, 48, 48);
+        g.drawOval(cx - 26, cy - 26, 52, 52);
 
-        // Hooded pixel peddler + glowing lantern
-        g.setColor(PixelUi.BORDER_INK);
-        g.fillRect(cx - 13, gy - 16, 26, 30);
-        g.setColor(new Color(0x47266b));
-        g.fillRect(cx - 11, gy - 14, 22, 26);
-        g.setColor(PixelUi.GOLD);
-        g.fillRect(cx - 11, gy + 2, 22, 3);
-        // Glowing amethyst eyes under hood
-        g.setColor(PixelUi.FROST);
-        g.fillRect(cx - 5, gy - 7, 3, 3);
-        g.fillRect(cx + 2, gy - 7, 3, 3);
-        // Floating lantern coin
-        var coin = WorldSpriteBank.goldCoin();
-        if (coin != null) {
-            g.drawImage(coin, cx + 10, gy - 16, 14, 14, null);
+        var sprite = WorldSpriteBank.blackMarketFrame(anim);
+        if (sprite != null) {
+            com.arcane.fx.CharacterSpriteBank.drawSprite(g, sprite, pos.x, pos.y - 4f, 56, 1f);
+        } else {
+            // Fallback hooded pixel peddler + glowing lantern
+            g.setColor(PixelUi.BORDER_INK);
+            g.fillRect(cx - 13, gy - 16, 26, 30);
+            g.setColor(new Color(0x47266b));
+            g.fillRect(cx - 11, gy - 14, 22, 26);
+            g.setColor(PixelUi.GOLD);
+            g.fillRect(cx - 11, gy + 2, 22, 3);
+            g.setColor(PixelUi.FROST);
+            g.fillRect(cx - 5, gy - 7, 3, 3);
+            g.fillRect(cx + 2, gy - 7, 3, 3);
+            var coin = WorldSpriteBank.goldCoin();
+            if (coin != null) {
+                g.drawImage(coin, cx + 10, gy - 16, 14, 14, null);
+            }
         }
 
-        PixelUi.drawBar(g, cx - 20, cy - 32, 40, 5, Math.max(0f, remaining / maxDuration),
+        PixelUi.drawBar(g, cx - 20, cy - 36, 40, 5, Math.max(0f, remaining / maxDuration),
                 PixelUi.AMETHYST, PixelUi.BG_DARK, 0);
     }
 }

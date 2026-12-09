@@ -20,6 +20,7 @@ public final class TreasureGoblin extends Enemy {
 
     private final float maxLifetime;
     private float lifeRemaining;
+    private float facing = 1f;
     private boolean escaped;
 
     public TreasureGoblin(float x, float y, int hp, float speed, float lifetime) {
@@ -65,8 +66,12 @@ public final class TreasureGoblin extends Enemy {
         float d = (float) Math.hypot(dx, dy);
         if (d > 1f) {
             float spd = effectiveSpeed();
-            pos.x += (dx / d) * spd * dt;
+            float vx = (dx / d) * spd;
+            pos.x += vx * dt;
             pos.y += (dy / d) * spd * dt;
+            if (Math.abs(vx) > 2f) {
+                facing = Math.signum(vx);
+            }
         }
     }
 
@@ -101,34 +106,35 @@ public final class TreasureGoblin extends Enemy {
 
         g.setColor(PixelUi.GOLD);
         g.setStroke(RING_STROKE);
-        g.drawOval(cx - 20, cy - 20, 40, 40);
+        g.drawOval(cx - 22, cy - 22, 44, 44);
 
-        int gy = Math.round(cy + bob);
-        // Pixel goblin body + golden treasure sack
-        g.setColor(PixelUi.BORDER_INK);
-        g.fillRect(cx - 12, gy - 12, 24, 24);
-        g.setColor(new Color(0x458f44));
-        g.fillRect(cx - 10, gy - 10, 18, 18);
-        // Pointed ears
-        g.fillRect(cx - 14, gy - 8, 4, 4);
-        g.fillRect(cx + 8, gy - 8, 4, 4);
-        // Glowing gold eyes
-        g.setColor(PixelUi.GOLD);
-        g.fillRect(cx - 6, gy - 5, 3, 3);
-        g.fillRect(cx + 2, gy - 5, 3, 3);
-        // Gold loot sack on back
-        g.setColor(PixelUi.MYTHIC);
-        g.fillRect(cx - 13, gy - 2, 10, 12);
-        var coin = WorldSpriteBank.goldCoin();
-        if (coin != null) {
-            g.drawImage(coin, cx + 2, gy - 14, 14, 14, null);
+        var sprite = WorldSpriteBank.treasureGoblinFrame(anim, facing < 0f);
+        if (sprite != null) {
+            com.arcane.fx.CharacterSpriteBank.drawSprite(g, sprite, pos.x, pos.y - 4f, 52, facing);
+        } else {
+            int gy = Math.round(cy + bob);
+            g.setColor(PixelUi.BORDER_INK);
+            g.fillRect(cx - 12, gy - 12, 24, 24);
+            g.setColor(new Color(0x458f44));
+            g.fillRect(cx - 10, gy - 10, 18, 18);
+            g.fillRect(cx - 14, gy - 8, 4, 4);
+            g.fillRect(cx + 8, gy - 8, 4, 4);
+            g.setColor(PixelUi.GOLD);
+            g.fillRect(cx - 6, gy - 5, 3, 3);
+            g.fillRect(cx + 2, gy - 5, 3, 3);
+            g.setColor(PixelUi.MYTHIC);
+            g.fillRect(cx - 13, gy - 2, 10, 12);
+            var coin = WorldSpriteBank.goldCoin();
+            if (coin != null) {
+                g.drawImage(coin, cx + 2, gy - 14, 14, 14, null);
+            }
         }
 
         // Countdown & HP bar
-        PixelUi.drawBar(g, cx - 18, cy - 28, 36, 5, timeRemainingRatio(),
+        PixelUi.drawBar(g, cx - 18, cy - 34, 36, 5, timeRemainingRatio(),
                 PixelUi.GOLD, PixelUi.BG_DARK, 0);
         if (hp < maxHp && hp > 0) {
-            PixelUi.drawBar(g, cx - 18, cy - 22, 36, 4, (float) hp / maxHp,
+            PixelUi.drawBar(g, cx - 18, cy - 28, 36, 4, (float) hp / maxHp,
                     PixelUi.CRIMSON, PixelUi.BG_DARK, 0);
         }
     }

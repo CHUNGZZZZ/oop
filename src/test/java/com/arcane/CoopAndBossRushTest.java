@@ -45,11 +45,19 @@ final class CoopAndBossRushTest {
         }
         assertFalse(p1.isDead(), "P2 standing on downed P1 for 2.5s should revive P1");
         assertTrue(p1.hp() >= p1.maxHp() / 2 - 2);
+        assertTrue(p1.isInvulnerable(), "Revived Co-op teammate must gain 3.0s invulnerability");
 
-        // Now kill both players (clear i-frames by advancing time first)
-        for (int i = 0; i < 140; i++) {
+        // After 2.5s (150 frames), P1 must STILL be invulnerable (full 3.0s protection)
+        for (int i = 0; i < 150; i++) {
             world.update(1f / 60f);
         }
+        assertTrue(p1.isInvulnerable(), "Revived teammate should remain invulnerable past 2.5s (until 3.0s)");
+
+        // Advance past 3.0s (total > 3.2s) to clear i-frames, then kill both players
+        for (int i = 0; i < 45; i++) {
+            world.update(1f / 60f);
+        }
+        assertFalse(p1.isInvulnerable());
         world.damagePlayer(p1, p1.maxHp() + 500);
         world.damagePlayer(p2, p2.maxHp() + 500);
         assertTrue(world.isGameOver(), "Game ends when both players fall");

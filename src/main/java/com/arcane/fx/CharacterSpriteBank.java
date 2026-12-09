@@ -18,7 +18,8 @@ import java.util.Map;
  * 4th unlockable hero (Shadow Reaper), and palette-swapped {@link HeroSkin} variants.
  */
 public final class CharacterSpriteBank {
-    public static final int FRAME_SIZE = 48;
+    public static final int FRAME_SIZE = 128;
+    public static final int WORLD_DRAW_SIZE = 56;
     public static final int FRAME_COUNT = 8;
     private static final float IDLE_FRAME_TIME = 0.22f;
     private static final float WALK_FRAME_TIME = 0.12f;
@@ -96,16 +97,25 @@ public final class CharacterSpriteBank {
 
     public static void drawSprite(Graphics2D g, BufferedImage img, float centerX, float centerY,
                                   int drawSize, float facingDir) {
+        if (img == null) {
+            return;
+        }
+        int srcW = img.getWidth();
+        int srcH = img.getHeight();
         int half = drawSize / 2;
         int dx = Math.round(centerX) - half;
         int dy = Math.round(centerY) - half;
-        if (drawSize == FRAME_SIZE) {
+        if (drawSize == srcW && drawSize == srcH) {
             g.drawImage(img, dx, dy, null);
             return;
         }
         Object oldInterp = g.getRenderingHint(RenderingHints.KEY_INTERPOLATION);
-        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
-        g.drawImage(img, dx, dy, dx + drawSize, dy + drawSize, 0, 0, FRAME_SIZE, FRAME_SIZE, null);
+        // Bilinear downsampling keeps 128x128 HD pixel art crisp at 56-76px; nearest preserves upscale blocks
+        Object interp = drawSize < srcW
+                ? RenderingHints.VALUE_INTERPOLATION_BILINEAR
+                : RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR;
+        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, interp);
+        g.drawImage(img, dx, dy, dx + drawSize, dy + drawSize, 0, 0, srcW, srcH, null);
         g.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
                 oldInterp != null ? oldInterp : RenderingHints.VALUE_INTERPOLATION_BILINEAR);
     }
@@ -118,27 +128,32 @@ public final class CharacterSpriteBank {
         }
         String assetBase = assetBaseName(cls);
         BufferedImage rawSheet = readImage("/assets/" + assetBase + "_sheet.png");
-        if (rawSheet == null || rawSheet.getWidth() < FRAME_SIZE * FRAME_COUNT
-                || rawSheet.getHeight() < FRAME_SIZE) {
+        if (rawSheet == null && cls == CharacterClass.SHADOW_REAPER) {
+            assetBase = "player_blade_dancer";
+            rawSheet = readImage("/assets/" + assetBase + "_sheet.png");
+        }
+        if (rawSheet == null) {
+            CACHE.put(key, null);
+            return null;
+        }
+        int frameSize = rawSheet.getHeight();
+        if (frameSize <= 0 || rawSheet.getWidth() < frameSize * FRAME_COUNT) {
             CACHE.put(key, null);
             return null;
         }
         BufferedImage rawPortrait = readImage("/assets/" + assetBase + ".png");
-        Color baseTint = cls == CharacterClass.SHADOW_REAPER ? new Color(0x9a203e) : null;
-        float baseStrength = cls == CharacterClass.SHADOW_REAPER ? 0.45f : 0f;
-
-        Color skinTint = effSkin.tint() != null ? effSkin.tint() : baseTint;
-        float skinStrength = effSkin.tint() != null ? effSkin.strength() : baseStrength;
+        Color skinTint = effSkin.tint();
+        float skinStrength = effSkin.tint() != null ? effSkin.strength() : 0f;
 
         BufferedImage portraitSrc = rawPortrait != null
                 ? rawPortrait
-                : rawSheet.getSubimage(0, 0, FRAME_SIZE, FRAME_SIZE);
+                : rawSheet.getSubimage(0, 0, frameSize, frameSize);
         BufferedImage portrait = applyTintAndCompat(portraitSrc, false, skinTint, skinStrength);
 
         SheetEntry entry = new SheetEntry(portrait);
         int accentRgb = (effSkin != HeroSkin.DEFAULT ? effSkin.accent() : cls.accent()).getRGB() & 0x00ffffff;
         for (int i = 0; i < FRAME_COUNT; i++) {
-            BufferedImage sub = rawSheet.getSubimage(i * FRAME_SIZE, 0, FRAME_SIZE, FRAME_SIZE);
+            BufferedImage sub = rawSheet.getSubimage(i * frameSize, 0, frameSize, frameSize);
             entry.frames[i] = applyTintAndCompat(sub, false, skinTint, skinStrength);
             entry.flippedFrames[i] = applyTintAndCompat(sub, true, skinTint, skinStrength);
             entry.ghosts[i] = buildGhost(entry.frames[i], accentRgb);
@@ -151,8 +166,9 @@ public final class CharacterSpriteBank {
     private static String assetBaseName(CharacterClass cls) {
         return switch (cls) {
             case ARCANIST -> "player_arcanist";
-            case BLADE_DANCER, SHADOW_REAPER -> "player_blade_dancer";
+            case BLADE_DANCER -> "player_blade_dancer";
             case STORM_CALLER -> "player_storm_caller";
+            case SHADOW_REAPER -> "player_shadow_reaper";
         };
     }
 
@@ -166,12 +182,14 @@ public final class CharacterSpriteBank {
 
     private static BufferedImage applyTintAndCompat(BufferedImage src, boolean flipX,
                                                     Color tint, float strength) {
-        BufferedImage dst = Images.createTranslucent(FRAME_SIZE, FRAME_SIZE);
+        int w = src.getWidth();
+        int h = src.getHeight();
+        BufferedImage dst = Images.createTranslucent(w, h);
         Graphics2D g = dst.createGraphics();
         if (flipX) {
-            g.drawImage(src, 0, 0, FRAME_SIZE, FRAME_SIZE, FRAME_SIZE, 0, 0, FRAME_SIZE, null);
+            g.drawImage(src, 0, 0, w, h, w, 0, 0, h, null);
         } else {
-            g.drawImage(src, 0, 0, FRAME_SIZE, FRAME_SIZE, null);
+            g.drawImage(src, 0, 0, w, h, null);
         }
         g.dispose();
 
@@ -179,8 +197,8 @@ public final class CharacterSpriteBank {
             int tr = tint.getRed();
             int tg = tint.getGreen();
             int tb = tint.getBlue();
-            for (int y = 0; y < FRAME_SIZE; y++) {
-                for (int x = 0; x < FRAME_SIZE; x++) {
+            for (int y = 0; y < h; y++) {
+                for (int x = 0; x < w; x++) {
                     int argb = dst.getRGB(x, y);
                     int a = (argb >>> 24) & 0xff;
                     if (a == 0) {
@@ -204,9 +222,11 @@ public final class CharacterSpriteBank {
     }
 
     private static BufferedImage buildGhost(BufferedImage src, int rgb) {
-        BufferedImage ghost = Images.createTranslucent(FRAME_SIZE, FRAME_SIZE);
-        for (int y = 0; y < FRAME_SIZE; y++) {
-            for (int x = 0; x < FRAME_SIZE; x++) {
+        int w = src.getWidth();
+        int h = src.getHeight();
+        BufferedImage ghost = Images.createTranslucent(w, h);
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
                 int a = (src.getRGB(x, y) >>> 24) & 0xff;
                 if (a > 0) {
                     ghost.setRGB(x, y, (a << 24) | rgb);

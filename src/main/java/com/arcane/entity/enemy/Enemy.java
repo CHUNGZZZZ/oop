@@ -26,6 +26,7 @@ import java.util.function.Consumer;
  * knockback, and guaranteed single-shot death notification.
  */
 public abstract class Enemy extends Entity implements Damageable {
+    public static final int MAX_MERGE_TIER = 4;
     private static final float FLASH_DURATION = 0.12f;
     private static final Stroke ELITE_STROKE = new BasicStroke(2.2f);
     private static final Stroke AURA_STROKE = new BasicStroke(1.6f);
@@ -45,6 +46,7 @@ public abstract class Enemy extends Entity implements Damageable {
     protected float knockVy;
     protected float anim;
     private float teleportTimer = 4.5f;
+    private int mergeTier = 1;
     private boolean commanderBuffed;
     private boolean deathNotified;
     private Consumer<Enemy> onDeath;
@@ -80,6 +82,44 @@ public abstract class Enemy extends Entity implements Damageable {
         if (this.affix == EliteAffix.SWIFT) {
             this.speed *= 1.40f;
         }
+    }
+
+    public int mergeTier() {
+        return mergeTier;
+    }
+
+    /** True when this enemy can merge with another same-type, same-tier enemy during Monster Convergence. */
+    public boolean canMerge() {
+        return alive && !isBoss() && !isMiniBoss() && !isTreasureGoblin() && mergeTier < MAX_MERGE_TIER;
+    }
+
+    /**
+     * Absorbs {@code other} (same type and same merge tier) to ascend to {@code mergeTier + 1},
+     * scaling HP, damage, speed, and XP while silently removing {@code other} without death drops.
+     */
+    public boolean absorbMerge(Enemy other) {
+        if (other == null || other == this || !canMerge() || !other.canMerge()) {
+            return false;
+        }
+        if (this.type != other.type || this.mergeTier != other.mergeTier) {
+            return false;
+        }
+        other.killSilently();
+        this.mergeTier++;
+        this.maxHp = Math.max(this.maxHp + 10, Math.round(this.maxHp * 1.85f));
+        this.hp = Math.min(this.maxHp, Math.round(this.hp * 1.85f) + Math.round(this.maxHp * 0.25f));
+        this.contactDamage = Math.max(this.contactDamage + 2, Math.round(this.contactDamage * 1.35f));
+        this.speed *= 1.05f;
+        this.xpValue *= 2;
+        this.hitFlashTimer = FLASH_DURATION;
+        return true;
+    }
+
+    /** Removes this enemy without firing death callbacks (used when absorbed into a higher-tier merge). */
+    public void killSilently() {
+        this.deathNotified = true;
+        this.alive = false;
+        this.hp = 0;
     }
 
     public EliteAffix affix() {
@@ -363,6 +403,15 @@ public abstract class Enemy extends Entity implements Damageable {
             g.fillPolygon(new int[]{cx, cx - 4, cx + 4}, new int[]{cy - 4, cy + 2, cy + 2}, 3);
         }
 
+        if (mergeTier > 1) {
+            Color tierCol = mergeTier >= 4 ? com.arcane.fx.PixelUi.CRIMSON
+                    : (mergeTier == 3 ? com.arcane.fx.PixelUi.MYTHIC : com.arcane.fx.PixelUi.AMETHYST);
+            int mr = Math.round(radius * (1f + (mergeTier - 1) * 0.18f) + 5);
+            g.setColor(tierCol);
+            g.setStroke(ELITE_STROKE);
+            g.drawOval(Math.round(pos.x) - mr, Math.round(pos.y) - mr, mr * 2, mr * 2);
+        }
+
         renderStatusesUnder(g);
 
         int size = spriteSize();
@@ -373,8 +422,9 @@ public abstract class Enemy extends Entity implements Damageable {
                         : SpriteCache.get(spriteKey(), size, this::paintSprite));
         float bob = isStunned() ? 0f : (float) Math.sin(anim * 7.5f) * 1.6f;
 
-        if (elite) {
-            int drawSize = Math.round(size * 1.28f);
+        float scale = (elite ? 1.28f : 1.0f) * (1.0f + (mergeTier - 1) * 0.18f);
+        if (scale > 1.01f) {
+            int drawSize = Math.round(size * scale);
             g.drawImage(img, Math.round(pos.x - drawSize / 2f), Math.round(pos.y - drawSize / 2f + bob),
                     drawSize, drawSize, null);
         } else {
@@ -383,6 +433,14 @@ public abstract class Enemy extends Entity implements Damageable {
 
         renderExtra(g);
         renderStatusesOver(g);
+
+        if (mergeTier > 1) {
+            String badge = mergeTier == 2 ? "II" : (mergeTier == 3 ? "III" : "IV");
+            Color tierCol = mergeTier >= 4 ? com.arcane.fx.PixelUi.GOLD
+                    : (mergeTier == 3 ? com.arcane.fx.PixelUi.MYTHIC : com.arcane.fx.PixelUi.AMETHYST);
+            com.arcane.fx.PixelUi.drawCentered(g, badge, Math.round(pos.x),
+                    Math.round(pos.y - radius * scale - 10f), com.arcane.fx.PixelUi.bold(11), tierCol);
+        }
 
         if (elite) {
             int cx = Math.round(pos.x);

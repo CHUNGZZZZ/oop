@@ -44,14 +44,17 @@ class LocalizationAndAssetsTest {
         for (CharacterClass cls : CharacterClass.values()) {
             assertTrue(CharacterSpriteBank.hasSprites(cls), "Missing spritesheet for " + cls);
             assertNotNull(CharacterSpriteBank.portrait(cls));
-            assertEquals(48, CharacterSpriteBank.portrait(cls).getWidth());
-            assertEquals(48, CharacterSpriteBank.portrait(cls).getHeight());
+            assertEquals(CharacterSpriteBank.FRAME_SIZE, CharacterSpriteBank.portrait(cls).getWidth());
+            assertEquals(CharacterSpriteBank.FRAME_SIZE, CharacterSpriteBank.portrait(cls).getHeight());
 
             for (int f = 0; f < CharacterSpriteBank.FRAME_COUNT; f++) {
                 assertNotNull(CharacterSpriteBank.frame(cls, f));
                 assertNotNull(CharacterSpriteBank.ghostFrame(cls, f));
             }
         }
+        assertNotNull(WorldSpriteBank.treasureGoblinFrame(0f, false));
+        assertNotNull(WorldSpriteBank.treasureGoblinFrame(0.2f, true));
+        assertNotNull(WorldSpriteBank.blackMarketFrame(0f));
         int idleIdx = CharacterSpriteBank.frameIndex(false, 0.25f);
         int walkIdx = CharacterSpriteBank.frameIndex(true, 0.25f);
         assertTrue(idleIdx >= 0 && idleIdx <= 3);

@@ -9,6 +9,7 @@ import java.util.Locale;
 public enum WeatherEvent {
     NONE(PixelUi.ASH),
     GOLDEN_OVERDRIVE(PixelUi.GOLD),
+    MONSTER_CONVERGENCE(PixelUi.AMETHYST),
     BLOOD_METEOR_STORM(PixelUi.CRIMSON);
 
     private final Color accent;

@@ -151,6 +151,7 @@ public final class World {
     private float weatherCooldownTimer;
     private float weatherRemaining;
     private float weatherMeteorTick;
+    private float monsterMergeTick;
     private WeatherEvent activeWeather = WeatherEvent.NONE;
     private WeatherEvent nextWeather = WeatherEvent.GOLDEN_OVERDRIVE;
     private int iceShatterDepth;
@@ -398,7 +399,12 @@ public final class World {
                     }
                 }
             }
-            addRunGold(goldFor(e.enemy().type()));
+            int mergeMult = e.enemy().mergeTier() >= 4 ? 5
+                    : (e.enemy().mergeTier() == 3 ? 3 : (e.enemy().mergeTier() == 2 ? 2 : 1));
+            addRunGold(goldFor(e.enemy().type()) * mergeMult);
+            if (e.enemy().mergeTier() >= Enemy.MAX_MERGE_TIER && rng.nextFloat() < 0.50f) {
+                pickups.add(new FusionCore(e.x(), e.y(), fusionCoreRadius));
+            }
             particles.burst(e.x(), e.y(), e.enemy().burstColor(), e.isBoss() ? 40 : 12,
                     50f, e.isBoss() ? 260f : 160f, 2.5f, e.isBoss() ? 7f : 4.5f, 0.45f, rng);
 
@@ -853,6 +859,8 @@ public final class World {
                     groundZones.add(new GroundZone(GroundZone.Kind.RED_HAZARD, hx, hy,
                             78f, 26, 1.0f, "other", true));
                 }
+            } else if (activeWeather == WeatherEvent.MONSTER_CONVERGENCE) {
+                updateMonsterMerges(dt);
             }
             if (weatherRemaining <= 0f) {
                 activeWeather = WeatherEvent.NONE;
@@ -863,10 +871,77 @@ public final class World {
             if (weatherCooldownTimer <= 0f) {
                 weatherCooldownTimer = weatherInterval;
                 startWeatherEvent(nextWeather);
-                nextWeather = (nextWeather == WeatherEvent.GOLDEN_OVERDRIVE)
-                        ? WeatherEvent.BLOOD_METEOR_STORM : WeatherEvent.GOLDEN_OVERDRIVE;
+                nextWeather = switch (nextWeather) {
+                    case GOLDEN_OVERDRIVE -> WeatherEvent.MONSTER_CONVERGENCE;
+                    case MONSTER_CONVERGENCE -> WeatherEvent.BLOOD_METEOR_STORM;
+                    default -> WeatherEvent.GOLDEN_OVERDRIVE;
+                };
             }
         }
+    }
+
+    private void updateMonsterMerges(float dt) {
+        // Gently pull nearby same-type, same-tier regular monsters toward each other during Convergence
+        for (int i = 0; i < enemies.size(); i++) {
+            Enemy a = enemies.get(i);
+            if (!a.canMerge()) {
+                continue;
+            }
+            for (int j = i + 1; j < enemies.size(); j++) {
+                Enemy b = enemies.get(j);
+                if (!b.canMerge() || a.type() != b.type() || a.mergeTier() != b.mergeTier()) {
+                    continue;
+                }
+                float dx = b.x() - a.x();
+                float dy = b.y() - a.y();
+                float d2 = dx * dx + dy * dy;
+                if (d2 > 1f && d2 <= 145f * 145f) {
+                    float d = (float) Math.sqrt(d2);
+                    float pull = 48f * dt;
+                    a.nudge((dx / d) * pull, (dy / d) * pull);
+                    b.nudge(-(dx / d) * pull, -(dy / d) * pull);
+                    break;
+                }
+            }
+        }
+        monsterMergeTick -= dt;
+        if (monsterMergeTick <= 0f) {
+            monsterMergeTick = 0.22f;
+            processMonsterMergesNow();
+        }
+    }
+
+    /** Merges touching same-type, same-tier regular enemies (1->2->3->4); returns merge count. */
+    public int processMonsterMergesNow() {
+        int merges = 0;
+        for (int i = 0; i < enemies.size(); i++) {
+            Enemy a = enemies.get(i);
+            if (!a.canMerge()) {
+                continue;
+            }
+            for (int j = i + 1; j < enemies.size(); j++) {
+                Enemy b = enemies.get(j);
+                if (!b.canMerge() || a.type() != b.type() || a.mergeTier() != b.mergeTier()) {
+                    continue;
+                }
+                float mergeDist = (a.radius() + b.radius()) * 1.65f;
+                if (Vector2.dist2(a.x(), a.y(), b.x(), b.y()) <= mergeDist * mergeDist) {
+                    if (a.absorbMerge(b)) {
+                        merges++;
+                        Color col = a.mergeTier() >= 4 ? PixelUi.CRIMSON
+                                : (a.mergeTier() == 3 ? PixelUi.MYTHIC : PixelUi.AMETHYST);
+                        particles.ring(a.x(), a.y(), col, 16, 175f, 4.5f, 0.35f);
+                        sound.play(SoundEffect.EVOLVE);
+                        if (settings.showDamageNumbers()) {
+                            damageNumbers.add(new DamageNumber(a.x(), a.y() - a.radius() - 18f,
+                                    I18n.tf("monster.merged", a.mergeTier()), col, true));
+                        }
+                        break;
+                    }
+                }
+            }
+        }
+        return merges;
     }
 
     private void updateEliteCommanderAuras() {
@@ -949,22 +1024,22 @@ public final class World {
         switch (actor.characterClass()) {
             case ARCANIST -> {
                 List<Enemy> targets = new ArrayList<>(24);
-                queryEnemies(actor.x(), actor.y(), 320f, targets);
-                int dmg = Math.max(40, Math.round(120 * actor.damageMultiplier()));
+                queryEnemies(actor.x(), actor.y(), 380f, targets);
+                int dmg = Math.max(60, Math.round(175 * actor.damageMultiplier()));
                 for (int i = 0; i < targets.size(); i++) {
                     Enemy e = targets.get(i);
                     float dx = e.x() - actor.x();
                     float dy = e.y() - actor.y();
                     float d = (float) Math.hypot(dx, dy);
-                    float kx = d > 1f ? (dx / d) * 260f : 0f;
-                    float ky = d > 1f ? (dy / d) * 260f : 0f;
-                    hurtEnemy(e, dmg, kx, ky, true, "ultimate");
+                    float kx = d > 1f ? (dx / d) * 290f : 0f;
+                    float ky = d > 1f ? (dy / d) * 290f : 0f;
+                    hurtEnemy(e, dmg, kx, ky, true, "ultimate", Element.ICE);
                     if (e.isAlive()) {
-                        e.applyStatus(new FreezeEffect(2.4f));
+                        e.applyStatus(new FreezeEffect(3.0f));
                     }
                 }
-                particles.ring(actor.x(), actor.y(), Palette.ARCANE_CYAN, 36, 360f, 6f, 0.45f);
-                particles.ring(actor.x(), actor.y(), Palette.ARCANE_VIOLET, 24, 240f, 5f, 0.45f);
+                particles.ring(actor.x(), actor.y(), Palette.ARCANE_CYAN, 36, 380f, 6f, 0.45f);
+                particles.ring(actor.x(), actor.y(), Palette.ARCANE_VIOLET, 24, 260f, 5f, 0.45f);
                 showBanner(I18n.t("banner.ult.arcanist"), Palette.ARCANE_CYAN, 2.2f);
             }
             case BLADE_DANCER -> {
